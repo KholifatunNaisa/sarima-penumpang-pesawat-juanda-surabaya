@@ -1,7 +1,9 @@
 # -*- coding: utf-8 -*-
-"""Aplikasi Peramalan SARIMA (Streamlit) — Tampilan Bersih & Deteksi Header Akurat."""
+"""Aplikasi Peramalan SARIMA (Streamlit) — Unggah File CSV / Excel."""
+import html
 import io
 import itertools
+import os
 import warnings
 
 import numpy as np
@@ -25,171 +27,462 @@ st.set_page_config(
 # ------------------------------------------------------------------ custom CSS
 st.markdown("""
 <style>
-    @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
 
-    html, body, [class*="css"] {
-        font-family: 'Plus Jakarta Sans', sans-serif;
-    }
+html, body, [class*="css"] {
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+}
 
-    /* Sembunyikan toolbar pojok kanan atas (Share, Star, Edit, GitHub icon, Menu) & Footer */
-    header[data-testid="stHeader"] {
-        background: transparent !important;
-    }
-    [data-testid="stToolbar"],
-    [data-testid="stDecoration"],
-    [data-testid="stStatusWidget"],
-    #MainMenu,
-    footer,
-    .stDeployButton,
-    button[title="View source"],
-    a[href*="github.com"] {
-        display: none !important;
-        visibility: hidden !important;
-    }
+.stApp {
+    background: radial-gradient(circle at 10% 0%, #E0F2FE 0%, #F3F6FA 38%, #F8FAFC 100%);
+}
 
-    .block-container {
-        padding-top: 1.25rem;
-        padding-bottom: 3rem;
-        max-width: 1320px;
-    }
+/* Sembunyikan toolbar pojok kanan atas & footer */
+header[data-testid="stHeader"] {
+    background: transparent !important;
+}
+[data-testid="stToolbar"],
+[data-testid="stDecoration"],
+[data-testid="stStatusWidget"],
+#MainMenu,
+footer,
+.stDeployButton,
+button[title="View source"],
+a[href*="github.com"] {
+    display: none !important;
+    visibility: hidden !important;
+}
 
-    /* Hero Header */
-    .hero-card {
-        background: linear-gradient(135deg, #0F172A 0%, #1E293B 55%, #0F766E 100%);
-        padding: 1.75rem 2rem;
-        border-radius: 16px;
-        color: #FFFFFF;
-        margin-bottom: 1.25rem;
-        box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.18);
-        border: 1px solid rgba(255, 255, 255, 0.08);
-    }
-    .hero-badge {
-        display: inline-block;
-        background: rgba(20, 184, 166, 0.22);
-        color: #5EEAD4;
-        border: 1px solid rgba(94, 234, 212, 0.35);
-        padding: 0.25rem 0.75rem;
-        border-radius: 999px;
-        font-size: 0.78rem;
-        font-weight: 600;
-        letter-spacing: 0.04em;
-        margin-bottom: 0.6rem;
-    }
-    .hero-title {
-        font-size: 1.85rem;
-        font-weight: 700;
-        margin: 0 0 0.35rem 0;
-        letter-spacing: -0.02em;
-        color: #F8FAFC;
-    }
-    .hero-sub {
-        font-size: 0.95rem;
-        color: #CBD5E1;
-        margin: 0;
-    }
+.block-container {
+    padding-top: 1.25rem;
+    padding-bottom: 3rem;
+    max-width: 1360px;
+}
 
-    /* KPI / Metric Card Styling */
-    div[data-testid="stMetric"] {
-        background: #FFFFFF;
-        border: 1px solid #E2E8F0;
-        border-left: 4px solid #0D9488;
-        padding: 1rem 1.15rem;
-        border-radius: 12px;
-        box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
-        transition: transform 0.15s ease, box-shadow 0.15s ease;
-    }
-    div[data-testid="stMetric"]:hover {
-        transform: translateY(-2px);
-        box-shadow: 0 6px 16px rgba(15, 23, 42, 0.08);
-    }
-    div[data-testid="stMetricLabel"] {
-        font-size: 0.82rem !important;
-        font-weight: 600 !important;
-        color: #64748B !important;
-        text-transform: uppercase;
-        letter-spacing: 0.03em;
-    }
-    div[data-testid="stMetricValue"] {
-        font-size: 1.55rem !important;
-        font-weight: 700 !important;
-        color: #0F172A !important;
-    }
+/* Elevated Card Containers */
+div[data-testid="stVerticalBlockBorderWrapper"] {
+    background: #FFFFFF;
+    border: 1px solid #E2E8F0 !important;
+    border-radius: 16px !important;
+    padding: 0.35rem 0.45rem !important;
+    box-shadow: 0 4px 20px rgba(15, 23, 42, 0.04);
+}
 
-    /* Tabs Modern Pill Style */
-    .stTabs [data-baseweb="tab-list"] {
-        gap: 8px;
-        background-color: #F1F5F9;
-        padding: 6px;
-        border-radius: 12px;
-        border: 1px solid #E2E8F0;
-    }
-    .stTabs [data-baseweb="tab"] {
-        height: 42px;
-        border-radius: 8px;
-        padding: 0 18px;
-        font-weight: 600;
-        font-size: 0.9rem;
-        color: #475569;
-        background-color: transparent;
-        border: none;
-    }
-    .stTabs [aria-selected="true"] {
-        background-color: #FFFFFF !important;
-        color: #0F766E !important;
-        box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
-    }
+/* Hero Header */
+.hero-card {
+    position: relative;
+    overflow: hidden;
+    background: linear-gradient(125deg, #0B1120 0%, #162B4D 48%, #0F766E 100%);
+    padding: 1.85rem 2.1rem;
+    border-radius: 20px;
+    color: #FFFFFF;
+    margin-bottom: 1.25rem;
+    box-shadow: 0 16px 36px -10px rgba(15, 23, 42, 0.28);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+}
+.hero-card::before {
+    content: "";
+    position: absolute;
+    top: -60px;
+    right: -40px;
+    width: 260px;
+    height: 260px;
+    background: radial-gradient(circle, rgba(45, 212, 191, 0.28) 0%, rgba(45, 212, 191, 0) 70%);
+    pointer-events: none;
+}
+.hero-card::after {
+    content: "";
+    position: absolute;
+    bottom: -80px;
+    left: 30%;
+    width: 280px;
+    height: 200px;
+    background: radial-gradient(circle, rgba(56, 189, 248, 0.18) 0%, rgba(56, 189, 248, 0) 70%);
+    pointer-events: none;
+}
+.hero-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: rgba(20, 184, 166, 0.22);
+    color: #5EEAD4;
+    border: 1px solid rgba(94, 234, 212, 0.35);
+    padding: 0.28rem 0.85rem;
+    border-radius: 999px;
+    font-size: 0.74rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 0.7rem;
+}
+.hero-title {
+    font-size: 1.95rem;
+    font-weight: 800;
+    margin: 0 0 0.4rem 0;
+    letter-spacing: -0.025em;
+    color: #F8FAFC;
+    line-height: 1.2;
+}
+.hero-sub {
+    font-size: 0.96rem;
+    color: #CBD5E1;
+    margin: 0;
+    max-width: 780px;
+    line-height: 1.5;
+}
+.hero-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+    margin-top: 1rem;
+}
+.hero-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    background: rgba(255, 255, 255, 0.10);
+    backdrop-filter: blur(8px);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    padding: 0.38rem 0.85rem;
+    border-radius: 999px;
+    font-size: 0.82rem;
+    color: #E2E8F0;
+}
+.hero-chip b {
+    color: #FFFFFF;
+    font-weight: 700;
+}
+.hero-chip-mono {
+    font-family: 'JetBrains Mono', monospace;
+    color: #5EEAD4 !important;
+}
 
-    /* Section Card / Info Box */
-    .info-banner {
-        background-color: #F8FAFC;
-        border: 1px solid #E2E8F0;
-        border-left: 4px solid #3B82F6;
-        padding: 0.9rem 1.15rem;
-        border-radius: 10px;
-        font-size: 0.9rem;
-        color: #334155;
-        margin-bottom: 1rem;
-    }
+/* Custom KPI Bento Cards */
+.kpi-card {
+    position: relative;
+    overflow: hidden;
+    background: #FFFFFF;
+    border: 1px solid #E2E8F0;
+    border-radius: 16px;
+    padding: 1.1rem 1.2rem;
+    box-shadow: 0 4px 16px rgba(15, 23, 42, 0.04);
+    transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+    height: 100%;
+}
+.kpi-card:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 12px 26px rgba(15, 23, 42, 0.08);
+}
+.kpi-accent-bar {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 4px;
+}
+.kpi-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 0.65rem;
+}
+.kpi-label {
+    font-size: 0.76rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #64748B;
+}
+.kpi-icon {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.05rem;
+}
+.kpi-value {
+    font-size: 1.62rem;
+    font-weight: 800;
+    color: #0F172A;
+    letter-spacing: -0.02em;
+    line-height: 1.15;
+    margin-bottom: 0.45rem;
+}
+.kpi-sub {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 0.76rem;
+    font-weight: 600;
+    padding: 0.18rem 0.55rem;
+    border-radius: 999px;
+}
 
-    /* File Uploader Box Highlight */
-    div[data-testid="stFileUploader"] section {
-        border: 2px dashed #0D9488;
-        border-radius: 12px;
-        background-color: #F0FDFA;
-    }
+/* Accent themes for KPI cards */
+.kpi-teal .kpi-accent-bar { background: linear-gradient(90deg, #0F766E, #14B8A6); }
+.kpi-teal .kpi-icon { background: #CCFBF1; color: #0F766E; }
+.kpi-teal .kpi-sub { background: #F0FDFA; color: #0F766E; }
 
-    /* Sidebar Styling */
-    section[data-testid="stSidebar"] {
-        background-color: #F8FAFC;
-        border-right: 1px solid #E2E8F0;
-    }
-    .sidebar-order-badge {
-        background: #0F766E;
-        color: white;
-        text-align: center;
-        padding: 0.6rem;
-        border-radius: 10px;
-        font-weight: 700;
-        font-size: 0.95rem;
-        letter-spacing: 0.02em;
-        margin: 0.5rem 0 0.75rem 0;
-        box-shadow: 0 2px 6px rgba(15, 118, 110, 0.25);
-    }
+.kpi-indigo .kpi-accent-bar { background: linear-gradient(90deg, #4338CA, #6366F1); }
+.kpi-indigo .kpi-icon { background: #E0E7FF; color: #4338CA; }
+.kpi-indigo .kpi-sub { background: #EEF2FF; color: #4338CA; }
 
-    /* Button Styling */
-    .stButton > button[kind="primary"] {
-        background: linear-gradient(135deg, #0F766E 0%, #0D9488 100%);
-        border: none;
-        border-radius: 10px;
-        padding: 0.55rem 1.4rem;
-        font-weight: 600;
-        box-shadow: 0 4px 12px rgba(13, 148, 136, 0.25);
-        transition: all 0.2s ease;
-    }
-    .stButton > button[kind="primary"]:hover {
-        box-shadow: 0 6px 16px rgba(13, 148, 136, 0.35);
-        transform: translateY(-1px);
-    }
+.kpi-sky .kpi-accent-bar { background: linear-gradient(90deg, #0369A1, #38BDF8); }
+.kpi-sky .kpi-icon { background: #E0F2FE; color: #0369A1; }
+.kpi-sky .kpi-sub { background: #F0F9FF; color: #0369A1; }
+
+.kpi-amber .kpi-accent-bar { background: linear-gradient(90deg, #D97706, #F59E0B); }
+.kpi-amber .kpi-icon { background: #FEF3C7; color: #B45309; }
+.kpi-amber .kpi-sub { background: #FFFBEB; color: #B45309; }
+
+.kpi-rose .kpi-accent-bar { background: linear-gradient(90deg, #BE123C, #FB7185); }
+.kpi-rose .kpi-icon { background: #FFE4E6; color: #BE123C; }
+.kpi-rose .kpi-sub { background: #FFF1F2; color: #BE123C; }
+
+.kpi-emerald .kpi-accent-bar { background: linear-gradient(90deg, #047857, #10B981); }
+.kpi-emerald .kpi-icon { background: #D1FAE5; color: #047857; }
+.kpi-emerald .kpi-sub { background: #ECFDF5; color: #047857; }
+
+/* Section Card Header */
+.sec-header {
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+    margin-bottom: 0.65rem;
+    padding-bottom: 0.55rem;
+    border-bottom: 1px solid #F1F5F9;
+}
+.sec-icon {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    background: linear-gradient(135deg, #F0FDFA, #E0F2FE);
+    border: 1px solid #CCFBF1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1rem;
+    flex-shrink: 0;
+}
+.sec-title {
+    font-size: 1.02rem;
+    font-weight: 700;
+    color: #0F172A;
+    margin: 0;
+    line-height: 1.25;
+}
+.sec-sub {
+    font-size: 0.8rem;
+    color: #64748B;
+    margin: 0.1rem 0 0 0;
+}
+
+/* Tabs Modern Pill Bar */
+.stTabs [data-baseweb="tab-list"] {
+    gap: 6px;
+    background-color: #FFFFFF;
+    padding: 6px;
+    border-radius: 14px;
+    border: 1px solid #E2E8F0;
+    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+    margin-bottom: 1rem;
+}
+.stTabs [data-baseweb="tab"] {
+    height: 44px;
+    border-radius: 10px;
+    padding: 0 18px;
+    font-weight: 600;
+    font-size: 0.88rem;
+    color: #475569;
+    background-color: transparent;
+    border: none;
+    transition: all 0.18s ease;
+}
+.stTabs [data-baseweb="tab"]:hover {
+    background-color: #F1F5F9;
+    color: #0F172A;
+}
+.stTabs [aria-selected="true"] {
+    background: linear-gradient(135deg, #0F766E 0%, #0D9488 100%) !important;
+    color: #FFFFFF !important;
+    box-shadow: 0 4px 12px rgba(13, 148, 136, 0.28);
+}
+.stTabs [data-baseweb="tab-highlight"] {
+    display: none;
+}
+
+/* Callout / Status Banners */
+.info-banner {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.75rem;
+    background: linear-gradient(135deg, #F0F9FF 0%, #F8FAFC 100%);
+    border: 1px solid #BAE6FD;
+    border-left: 4px solid #0284C7;
+    padding: 0.9rem 1.15rem;
+    border-radius: 12px;
+    font-size: 0.9rem;
+    color: #1E293B;
+    margin-bottom: 1rem;
+}
+.status-card-ok {
+    background: linear-gradient(135deg, #ECFDF5 0%, #F0FDF4 100%);
+    border: 1px solid #A7F3D0;
+    border-left: 4px solid #10B981;
+    padding: 1rem 1.2rem;
+    border-radius: 12px;
+    color: #064E3B;
+    margin-bottom: 1rem;
+}
+.status-card-warn {
+    background: linear-gradient(135deg, #FFFBEB 0%, #FEF3C7 40%);
+    border: 1px solid #FDE68A;
+    border-left: 4px solid #F59E0B;
+    padding: 1rem 1.2rem;
+    border-radius: 12px;
+    color: #78350F;
+    margin-bottom: 1rem;
+}
+
+/* Onboarding Step Cards */
+.step-card {
+    background: #FFFFFF;
+    border: 1px solid #E2E8F0;
+    border-radius: 16px;
+    padding: 1.25rem;
+    box-shadow: 0 4px 16px rgba(15, 23, 42, 0.04);
+    height: 100%;
+    transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+.step-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 10px 24px rgba(15, 23, 42, 0.07);
+}
+.step-num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+    font-weight: 800;
+    font-size: 0.85rem;
+    color: #FFFFFF;
+    margin-bottom: 0.7rem;
+}
+.step-title {
+    font-size: 1rem;
+    font-weight: 700;
+    color: #0F172A;
+    margin-bottom: 0.3rem;
+}
+.step-desc {
+    font-size: 0.85rem;
+    color: #64748B;
+    line-height: 1.5;
+    margin: 0;
+}
+
+/* Cheat Sheet Cards */
+.guide-card {
+    background: #F8FAFC;
+    border: 1px solid #E2E8F0;
+    border-radius: 12px;
+    padding: 1rem 1.15rem;
+    height: 100%;
+}
+.guide-card h4 {
+    margin: 0 0 0.45rem 0;
+    font-size: 0.92rem;
+    color: #0F172A;
+}
+.guide-card p {
+    margin: 0;
+    font-size: 0.84rem;
+    color: #475569;
+    line-height: 1.55;
+}
+
+/* File Uploader Highlight */
+div[data-testid="stFileUploader"] section {
+    border: 2px dashed #0D9488;
+    border-radius: 14px;
+    background: linear-gradient(180deg, #F0FDFA 0%, #FFFFFF 100%);
+    padding: 1rem;
+}
+
+/* Sidebar Styling */
+section[data-testid="stSidebar"] {
+    background-color: #FFFFFF;
+    border-right: 1px solid #E2E8F0;
+}
+.sidebar-brand {
+    background: linear-gradient(135deg, #0F172A 0%, #1E3A5F 60%, #0F766E 100%);
+    color: #FFFFFF;
+    padding: 1rem 1.1rem;
+    border-radius: 14px;
+    margin-bottom: 1rem;
+    box-shadow: 0 8px 20px rgba(15, 23, 42, 0.16);
+}
+.sidebar-brand-title {
+    font-size: 1.08rem;
+    font-weight: 800;
+    margin: 0;
+    letter-spacing: -0.01em;
+}
+.sidebar-brand-sub {
+    font-size: 0.78rem;
+    color: #CBD5E1;
+    margin: 0.2rem 0 0 0;
+}
+.sidebar-order-badge {
+    font-family: 'JetBrains Mono', monospace;
+    background: linear-gradient(135deg, #0F766E 0%, #0284C7 100%);
+    color: #FFFFFF;
+    text-align: center;
+    padding: 0.65rem;
+    border-radius: 11px;
+    font-weight: 700;
+    font-size: 0.92rem;
+    letter-spacing: 0.02em;
+    margin: 0.6rem 0 0.4rem 0;
+    box-shadow: 0 4px 12px rgba(15, 118, 110, 0.28);
+}
+
+/* Button Styling */
+.stButton > button[kind="primary"] {
+    background: linear-gradient(135deg, #0F766E 0%, #0D9488 100%);
+    border: none;
+    border-radius: 11px;
+    padding: 0.6rem 1.4rem;
+    font-weight: 700;
+    box-shadow: 0 6px 16px rgba(13, 148, 136, 0.26);
+    transition: all 0.2s ease;
+}
+.stButton > button[kind="primary"]:hover {
+    box-shadow: 0 8px 20px rgba(13, 148, 136, 0.36);
+    transform: translateY(-1px);
+}
+.stDownloadButton > button {
+    border-radius: 11px;
+    font-weight: 600;
+    border: 1px solid #0D9488;
+    color: #0F766E;
+    background: #F0FDFA;
+}
+.stDownloadButton > button:hover {
+    background: #CCFBF1;
+    border-color: #0F766E;
+}
+
+/* Table Container Polish */
+div[data-testid="stDataFrame"] {
+    border-radius: 12px;
+    overflow: hidden;
+    border: 1px solid #E2E8F0;
+}
 </style>
 """, unsafe_allow_html=True)
 
@@ -201,6 +494,49 @@ BULAN = {
     "january": 1, "february": 2, "march": 3, "may": 5, "june": 6, "july": 7,
     "august": 8, "october": 10, "december": 12,
 }
+
+NAMA_BULAN_ID = {
+    1: "Jan", 2: "Feb", 3: "Mar", 4: "Apr", 5: "Mei", 6: "Jun",
+    7: "Jul", 8: "Agu", 9: "Sep", 10: "Okt", 11: "Nov", 12: "Des",
+}
+
+
+# ------------------------------------------------------------------ komponen UI pembantu
+def render_kpi_card(label: str, value: str, sub: str, icon: str, accent: str = "teal") -> str:
+    return (
+        f'<div class="kpi-card kpi-{accent}">'
+        f'<div class="kpi-accent-bar"></div>'
+        f'<div class="kpi-top">'
+        f'<span class="kpi-label">{html.escape(label)}</span>'
+        f'<span class="kpi-icon">{icon}</span>'
+        f'</div>'
+        f'<div class="kpi-value">{html.escape(value)}</div>'
+        f'<span class="kpi-sub">{html.escape(sub)}</span>'
+        f'</div>'
+    )
+
+
+def render_section_header(icon: str, title: str, subtitle: str = ""):
+    sub_html = f'<p class="sec-sub">{html.escape(subtitle)}</p>' if subtitle else ""
+    st.markdown(
+        f'<div class="sec-header">'
+        f'<div class="sec-icon">{icon}</div>'
+        f'<div><h3 class="sec-title">{html.escape(title)}</h3>{sub_html}</div>'
+        f'</div>',
+        unsafe_allow_html=True,
+    )
+
+
+def kategori_mape(mape: float) -> tuple[str, str]:
+    if np.isnan(mape):
+        return "Tidak terhitung", "sky"
+    if mape < 10:
+        return "Sangat Akurat (<10%)", "emerald"
+    if mape < 20:
+        return "Akurat (10–20%)", "teal"
+    if mape < 50:
+        return "Cukup Layak (20–50%)", "amber"
+    return "Perlu Penyesuaian (>50%)", "rose"
 
 
 # ------------------------------------------------------------------ util pembaca file
@@ -273,11 +609,6 @@ def baca_file_bytes(file_bytes: bytes, nama_file: str, sheet_name=0, sep_csv="Ot
         return deteksi_header(raw)
 
 
-def baca_file_lokal(path: str) -> pd.DataFrame:
-    with open(path, "rb") as f:
-        return baca_file_bytes(f.read(), path)
-
-
 def bersihkan_angka(series: pd.Series) -> pd.Series:
     """Mengonversi kolom nilai menjadi numerik meski mengandung pemisah ribuan/spasi."""
     if pd.api.types.is_numeric_dtype(series):
@@ -329,8 +660,44 @@ def fit_sarima(y, order, sorder):
     return mod.fit(disp=False, maxiter=200)
 
 
-def plot_garis(seri: dict, judul, ci=None, tinggi=420):
+# ------------------------------------------------------------------ visualisasi plotly
+def plot_garis(
+    seri: dict,
+    judul: str = "",
+    ci=None,
+    tinggi: int = 410,
+    tandai_ekstrem: bool = False,
+    zona_sorot: tuple | None = None,
+    pita_mean: tuple | None = None,
+):
     fig = go.Figure()
+
+    if zona_sorot is not None:
+        x0, x1, label_zona, warna_zona = zona_sorot
+        fig.add_vrect(
+            x0=x0, x1=x1,
+            fillcolor=warna_zona,
+            layer="below",
+            line_width=0,
+            annotation_text=label_zona,
+            annotation_position="top left",
+            annotation_font=dict(size=11, color="#475569", family="Plus Jakarta Sans"),
+        )
+        fig.add_vline(x=x0, line_dash="dot", line_color="#94A3B8", line_width=1.4)
+
+    if pita_mean is not None:
+        mu, sd = pita_mean
+        fig.add_hrect(
+            y0=mu - 2 * sd, y1=mu + 2 * sd,
+            fillcolor="rgba(2, 132, 199, 0.08)",
+            line_width=0,
+            annotation_text="±2σ",
+            annotation_position="top right",
+            annotation_font=dict(size=10, color="#0284C7"),
+        )
+        fig.add_hline(y=mu, line_dash="dash", line_color="#0284C7", line_width=1.3,
+                      annotation_text=f"Rata-rata: {mu:,.2f}", annotation_position="bottom right")
+
     for nama, (s, gaya) in seri.items():
         mode_plot = "lines+markers" if gaya.get("m") else "lines"
         fig.add_trace(go.Scatter(
@@ -341,12 +708,40 @@ def plot_garis(seri: dict, judul, ci=None, tinggi=420):
             line=dict(
                 color=gaya.get("c", "#0F766E"),
                 dash=gaya.get("d", "solid"),
-                width=gaya.get("w", 2.5),
+                width=gaya.get("w", 2.6),
+                shape=gaya.get("shape", "linear"),
             ),
-            marker=dict(size=6, color=gaya.get("c", "#0F766E")),
+            marker=dict(size=6, color=gaya.get("c", "#0F766E"), line=dict(width=1.5, color="#FFFFFF")),
             fill=gaya.get("fill", None),
             fillcolor=gaya.get("fillcolor", None),
+            hovertemplate="<b>%{x|%b %Y}</b><br>" + nama + ": %{y:,.2f}<extra></extra>",
         ))
+
+    if tandai_ekstrem and seri:
+        s_utama = next(iter(seri.values()))[0]
+        idx_max, val_max = s_utama.idxmax(), s_utama.max()
+        idx_min, val_min = s_utama.idxmin(), s_utama.min()
+        fig.add_trace(go.Scatter(
+            x=[idx_max], y=[val_max],
+            mode="markers+text",
+            name="Puncak Tertinggi",
+            text=[f"▲ {val_max:,.0f}"],
+            textposition="top center",
+            textfont=dict(size=11, color="#047857", family="Plus Jakarta Sans"),
+            marker=dict(size=10, color="#10B981", line=dict(width=2, color="#FFFFFF")),
+            hovertemplate="<b>Puncak: %{x|%b %Y}</b><br>Nilai: %{y:,.2f}<extra></extra>",
+        ))
+        fig.add_trace(go.Scatter(
+            x=[idx_min], y=[val_min],
+            mode="markers+text",
+            name="Titik Terendah",
+            text=[f"▼ {val_min:,.0f}"],
+            textposition="bottom center",
+            textfont=dict(size=11, color="#B45309", family="Plus Jakarta Sans"),
+            marker=dict(size=10, color="#F59E0B", line=dict(width=2, color="#FFFFFF")),
+            hovertemplate="<b>Terendah: %{x|%b %Y}</b><br>Nilai: %{y:,.2f}<extra></extra>",
+        ))
+
     if ci is not None:
         fig.add_trace(go.Scatter(
             x=list(ci.index) + list(ci.index[::-1]),
@@ -355,18 +750,24 @@ def plot_garis(seri: dict, judul, ci=None, tinggi=420):
             fillcolor="rgba(225, 29, 72, 0.12)",
             line=dict(color="rgba(0,0,0,0)"),
             name="Interval Kepercayaan 95%",
+            hoverinfo="skip",
         ))
+
     fig.update_layout(
-        title=dict(text=judul, font=dict(size=16, color="#0F172A", family="Plus Jakarta Sans")),
+        title=dict(text=judul, font=dict(size=15, color="#0F172A", family="Plus Jakarta Sans")) if judul else None,
         template="plotly_white",
         hovermode="x unified",
+        hoverlabel=dict(bgcolor="#0F172A", font_color="#F8FAFC", font_family="Plus Jakarta Sans", bordercolor="#334155"),
         height=tinggi,
-        margin=dict(l=16, r=16, t=55, b=20),
+        margin=dict(l=12, r=12, t=42 if judul else 18, b=16),
         legend=dict(
             orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1,
-            bgcolor="rgba(255,255,255,0.8)"
+            bgcolor="rgba(255,255,255,0.85)", font=dict(size=12, color="#334155"),
         ),
-        xaxis=dict(showgrid=True, gridcolor="#F1F5F9", zeroline=False),
+        xaxis=dict(
+            showgrid=True, gridcolor="#F1F5F9", zeroline=False,
+            showspikes=True, spikecolor="#CBD5E1", spikethickness=1, spikedash="dot",
+        ),
         yaxis=dict(showgrid=True, gridcolor="#F1F5F9", zeroline=False),
         plot_bgcolor="#FFFFFF",
         paper_bgcolor="#FFFFFF",
@@ -374,31 +775,100 @@ def plot_garis(seri: dict, judul, ci=None, tinggi=420):
     return fig
 
 
-def plot_acf(nilai, batas, judul):
+def plot_musiman_bulanan(y: pd.Series):
+    df_m = pd.DataFrame({"bulan": y.index.month, "nilai": y.values})
+    avg_m = df_m.groupby("bulan")["nilai"].mean()
+    labels = [NAMA_BULAN_ID[m] for m in avg_m.index]
+    vals = avg_m.values
+    norm = (vals - vals.min()) / (vals.max() - vals.min() + 1e-9)
+    colors = [
+        f"rgba({int(20 - 5 * n)}, {int(184 - 66 * n)}, {int(166 - 56 * n)}, 0.88)"
+        for n in norm
+    ]
+    fig = go.Figure(go.Bar(
+        x=labels,
+        y=vals,
+        marker=dict(color=colors, line=dict(color="#0F766E", width=1)),
+        text=[f"{v:,.0f}" for v in vals],
+        textposition="outside",
+        textfont=dict(size=10, color="#334155"),
+        hovertemplate="<b>Bulan %{x}</b><br>Rata-rata: %{y:,.2f}<extra></extra>",
+    ))
+    fig.update_layout(
+        template="plotly_white",
+        height=340,
+        margin=dict(l=12, r=12, t=26, b=16),
+        xaxis=dict(showgrid=False, title=None),
+        yaxis=dict(showgrid=True, gridcolor="#F1F5F9", title="Rata-rata Nilai", rangemode="tozero"),
+        plot_bgcolor="#FFFFFF",
+        paper_bgcolor="#FFFFFF",
+    )
+    return fig
+
+
+def plot_acf(nilai, batas, judul=""):
     lag = np.arange(len(nilai))
     warna = ["#94A3B8" if i == 0 else ("#E11D48" if abs(v) > batas else "#0D9488") for i, v in enumerate(nilai)]
-    fig = go.Figure(go.Bar(
+    fig = go.Figure()
+    fig.add_hrect(
+        y0=-batas, y1=batas,
+        fillcolor="rgba(14, 165, 233, 0.09)",
+        line_width=0,
+    )
+    fig.add_trace(go.Bar(
         x=lag,
         y=nilai,
-        name=judul,
+        name=judul or "Korelasi",
         marker_color=warna,
-        width=0.45,
-        hovertemplate="Lag %{x}<br>Nilai: %{y:.4f}<extra></extra>"
+        width=0.22,
+        hovertemplate="Lag %{x}<br>Korelasi: %{y:.4f}<extra></extra>",
+        showlegend=False,
     ))
-    fig.add_hline(y=batas, line_dash="dash", line_color="#E11D48", line_width=1.5,
+    fig.add_trace(go.Scatter(
+        x=lag,
+        y=nilai,
+        mode="markers",
+        marker=dict(size=7, color=warna, line=dict(width=1.5, color="#FFFFFF")),
+        hoverinfo="skip",
+        showlegend=False,
+    ))
+    fig.add_hline(y=batas, line_dash="dash", line_color="#0284C7", line_width=1.4,
                   annotation_text="+1.96/√n", annotation_position="top right")
-    fig.add_hline(y=-batas, line_dash="dash", line_color="#E11D48", line_width=1.5,
+    fig.add_hline(y=-batas, line_dash="dash", line_color="#0284C7", line_width=1.4,
                   annotation_text="-1.96/√n", annotation_position="bottom right")
     fig.add_hline(y=0, line_color="#CBD5E1", line_width=1)
     fig.update_layout(
-        title=dict(text=judul, font=dict(size=15, color="#0F172A", family="Plus Jakarta Sans")),
+        title=dict(text=judul, font=dict(size=14, color="#0F172A", family="Plus Jakarta Sans")) if judul else None,
         template="plotly_white",
-        height=350,
-        margin=dict(l=16, r=16, t=50, b=20),
+        height=340,
+        margin=dict(l=12, r=12, t=32 if judul else 18, b=16),
         xaxis_title="Lag",
         yaxis_title="Korelasi",
-        xaxis=dict(showgrid=False),
-        yaxis=dict(showgrid=True, gridcolor="#F1F5F9", range=[-1.05, 1.05]),
+        xaxis=dict(showgrid=False, dtick=2),
+        yaxis=dict(showgrid=True, gridcolor="#F1F5F9", range=[-1.08, 1.08]),
+        plot_bgcolor="#FFFFFF",
+        paper_bgcolor="#FFFFFF",
+    )
+    return fig
+
+
+def plot_distribusi_residual(res: pd.Series):
+    fig = go.Figure(go.Histogram(
+        x=res.values,
+        nbinsx=min(20, max(8, len(res) // 4)),
+        marker=dict(color="rgba(99, 102, 241, 0.78)", line=dict(color="#4338CA", width=1)),
+        hovertemplate="Rentang: %{x}<br>Frekuensi: %{y}<extra></extra>",
+    ))
+    fig.add_vline(x=0, line_dash="dash", line_color="#E11D48", line_width=1.5,
+                  annotation_text="Nol", annotation_position="top right")
+    fig.update_layout(
+        template="plotly_white",
+        height=310,
+        margin=dict(l=12, r=12, t=22, b=16),
+        xaxis_title="Nilai Residual",
+        yaxis_title="Frekuensi",
+        xaxis=dict(showgrid=True, gridcolor="#F1F5F9"),
+        yaxis=dict(showgrid=True, gridcolor="#F1F5F9"),
         plot_bgcolor="#FFFFFF",
         paper_bgcolor="#FFFFFF",
     )
@@ -426,69 +896,88 @@ def diff_data(y, d, D, s):
     return z.dropna()
 
 
-# ------------------------------------------------------------------ state manajemen upload file
+# ------------------------------------------------------------------ state manajemen
 if "uploaded_bytes" not in st.session_state:
     st.session_state["uploaded_bytes"] = None
 if "uploaded_name" not in st.session_state:
     st.session_state["uploaded_name"] = None
 
+defaults_sarima = {
+    "sarima_s": 12,
+    "sarima_p": 1,
+    "sarima_d": 1,
+    "sarima_q": 1,
+    "sarima_P": 0,
+    "sarima_D": 1,
+    "sarima_Q": 1,
+}
+for k_def, v_def in defaults_sarima.items():
+    if k_def not in st.session_state:
+        st.session_state[k_def] = v_def
+
+
+def terapkan_orde_terbaik(pp: int, qq: int, PP: int, QQ: int):
+    st.session_state["sarima_p"] = int(pp)
+    st.session_state["sarima_q"] = int(qq)
+    st.session_state["sarima_P"] = int(PP)
+    st.session_state["sarima_Q"] = int(QQ)
+    st.session_state["just_applied_grid"] = f"SARIMA({pp},{st.session_state['sarima_d']},{qq})({PP},{st.session_state['sarima_D']},{QQ})[{st.session_state['sarima_s']}]"
+
+
+if st.session_state.pop("just_applied_grid", None):
+    st.toast("Orde terbaik berhasil diterapkan ke konfigurasi model!", icon="⚡")
+
+
 # ------------------------------------------------------------------ sidebar
 with st.sidebar:
-    st.markdown("### 📈 SARIMA Studio")
-    st.caption("Konfigurasi dataset & parameter model musiman.")
+    st.markdown("""
+    <div class="sidebar-brand">
+        <p class="sidebar-brand-title">📈 SARIMA Studio</p>
+        <p class="sidebar-brand-sub">Seasonal Time Series Analytics</p>
+    </div>
+    """, unsafe_allow_html=True)
 
-    with st.expander("📂 1. Sumber & Unggah File Data", expanded=True):
-        sumber = st.radio(
-            "Pilih sumber data:",
-            ["Unggah file CSV / Excel", "Data contoh (Juanda-Surabaya)"],
-            index=0,
-        )
-
+    with st.expander("📂 1. Dataset & Pemetaan Kolom", expanded=True):
         df_raw = None
-        nama_sumber = "Data Contoh (Juanda-Surabaya)"
+        nama_sumber = ""
 
-        if sumber == "Data contoh (Juanda-Surabaya)":
+        up_side = st.file_uploader(
+            "Unggah CSV / Excel (.csv, .xlsx, .xls)",
+            type=["csv", "xlsx", "xls"],
+            key="sidebar_uploader",
+            help="Pilih atau seret file CSV / Excel dari komputer Anda.",
+        )
+        if up_side is not None:
+            st.session_state["uploaded_bytes"] = up_side.getvalue()
+            st.session_state["uploaded_name"] = up_side.name
+
+        if st.session_state["uploaded_bytes"] is not None:
+            nama_sumber = st.session_state["uploaded_name"]
+            st.success(f"📄 Aktif: **{nama_sumber}**")
+            if st.button("🗑️ Hapus / Ganti File", use_container_width=True):
+                st.session_state["uploaded_bytes"] = None
+                st.session_state["uploaded_name"] = None
+                st.session_state.pop("hasil", None)
+                st.session_state.pop("grid", None)
+                st.rerun()
+
+            sheets = daftar_sheet_bytes(st.session_state["uploaded_bytes"], nama_sumber)
+            selected_sheet = 0
+            sep_csv = "Otomatis"
+            if len(sheets) > 1:
+                selected_sheet = st.selectbox("Pilih Sheet Excel:", sheets, index=0)
+            elif nama_sumber.lower().endswith(".csv"):
+                sep_csv = st.selectbox("Pemisah kolom CSV:", ["Otomatis", "Koma (,)", "Titik koma (;)", "Tab (\\t)"])
             try:
-                df_raw = baca_file_lokal("data_contoh.xlsx")
+                df_raw = baca_file_bytes(
+                    st.session_state["uploaded_bytes"],
+                    nama_sumber,
+                    sheet_name=selected_sheet,
+                    sep_csv=sep_csv,
+                )
             except Exception as e:
-                st.error(f"File data_contoh.xlsx tidak ditemukan: {e}")
+                st.error(f"Gagal membaca file: {e}")
                 st.stop()
-        else:
-            up_side = st.file_uploader(
-                "Unggah CSV / Excel (.csv, .xlsx, .xls)",
-                type=["csv", "xlsx", "xls"],
-                key="sidebar_uploader",
-                help="Pilih atau seret file CSV / Excel dari komputer Anda.",
-            )
-            if up_side is not None:
-                st.session_state["uploaded_bytes"] = up_side.getvalue()
-                st.session_state["uploaded_name"] = up_side.name
-
-            if st.session_state["uploaded_bytes"] is not None:
-                nama_sumber = st.session_state["uploaded_name"]
-                st.success(f"📄 File aktif: **{nama_sumber}**")
-                if st.button("🗑️ Hapus / Ganti File", use_container_width=True):
-                    st.session_state["uploaded_bytes"] = None
-                    st.session_state["uploaded_name"] = None
-                    st.rerun()
-
-                sheets = daftar_sheet_bytes(st.session_state["uploaded_bytes"], nama_sumber)
-                selected_sheet = 0
-                sep_csv = "Otomatis"
-                if len(sheets) > 1:
-                    selected_sheet = st.selectbox("Pilih Sheet Excel:", sheets, index=0)
-                elif nama_sumber.lower().endswith(".csv"):
-                    sep_csv = st.selectbox("Pemisah kolom CSV:", ["Otomatis", "Koma (,)", "Titik koma (;)", "Tab (\\t)"])
-                try:
-                    df_raw = baca_file_bytes(
-                        st.session_state["uploaded_bytes"],
-                        nama_sumber,
-                        sheet_name=selected_sheet,
-                        sep_csv=sep_csv,
-                    )
-                except Exception as e:
-                    st.error(f"Gagal membaca file: {e}")
-                    st.stop()
 
         if df_raw is not None:
             kolom = list(df_raw.columns)
@@ -521,12 +1010,84 @@ with st.sidebar:
 if df_raw is None:
     st.markdown("""
     <div class="hero-card">
-        <div class="hero-badge">TIME SERIES FORECASTING · BOX-JENKINS</div>
-        <h1 class="hero-title">Peramalan Deret Waktu dengan SARIMA</h1>
-        <p class="hero-sub">Silakan unggah dataset CSV atau Excel melalui panel di sebelah kiri untuk memulai peramalan.</p>
+        <div class="hero-badge">✨ TIME SERIES FORECASTING · BOX-JENKINS</div>
+        <h1 class="hero-title">SARIMA Forecasting Studio</h1>
+        <p class="hero-sub">
+            Platform interaktif untuk eksplorasi deret waktu, uji stasioneritas ADF, identifikasi orde ACF/PACF,
+            optimasi model musiman, hingga proyeksi masa depan siap unduh.
+        </p>
+        <div class="hero-chips">
+            <span class="hero-chip">📄 Mendukung <b>CSV &amp; Excel</b></span>
+            <span class="hero-chip">🔍 <b>Auto Grid Search</b> AIC/BIC</span>
+            <span class="hero-chip">📊 <b>Visualisasi Interaktif</b> Plotly</span>
+        </div>
     </div>
     """, unsafe_allow_html=True)
-    st.info("👈 Gunakan panel **📂 1. Sumber & Unggah File Data** di sidebar kiri untuk mengunggah file `.csv` / `.xlsx` Anda atau memilih data contoh.")
+
+    col_up, col_guide = st.columns([1.25, 1], gap="large")
+    with col_up:
+        with st.container(border=True):
+            render_section_header("📤", "Mulai dengan Mengunggah Dataset", "Seret file CSV atau Excel Anda ke area di bawah, atau coba dengan data contoh.")
+            up_main = st.file_uploader(
+                "Pilih file dataset (.csv, .xlsx, .xls)",
+                type=["csv", "xlsx", "xls"],
+                key="main_uploader",
+            )
+            if up_main is not None:
+                st.session_state["uploaded_bytes"] = up_main.getvalue()
+                st.session_state["uploaded_name"] = up_main.name
+                st.rerun()
+
+            if os.path.exists("data_contoh.xlsx"):
+                st.markdown("<div style='margin-top:0.5rem'></div>", unsafe_allow_html=True)
+                if st.button("✨ Gunakan Data Contoh (data_contoh.xlsx)", type="primary", use_container_width=True):
+                    with open("data_contoh.xlsx", "rb") as f:
+                        st.session_state["uploaded_bytes"] = f.read()
+                    st.session_state["uploaded_name"] = "data_contoh.xlsx"
+                    st.rerun()
+
+    with col_guide:
+        with st.container(border=True):
+            render_section_header("🧭", "Format Data yang Didukung", "Deteksi header otomatis untuk tabel vertikal maupun horizontal.")
+            st.markdown("""
+            <div style="display:flex; flex-direction:column; gap:0.65rem; font-size:0.86rem; color:#334155;">
+                <div style="background:#F8FAFC; border:1px solid #E2E8F0; border-radius:10px; padding:0.75rem;">
+                    <b>1. Kolom Tahun + Bulan</b><br>
+                    <span style="color:#64748B;">Misal: kolom <code>Tahun</code>, <code>Bulan</code> (Januari/1), dan <code>Jumlah</code>.</span>
+                </div>
+                <div style="background:#F8FAFC; border:1px solid #E2E8F0; border-radius:10px; padding:0.75rem;">
+                    <b>2. Satu Kolom Tanggal</b><br>
+                    <span style="color:#64748B;">Misal: kolom <code>Tanggal</code> (2022-01-01) dan <code>Nilai</code>.</span>
+                </div>
+                <div style="background:#F0FDFA; border:1px solid #CCFBF1; border-radius:10px; padding:0.75rem; color:#0F766E;">
+                    <b>Syarat Minimal:</b> Minimal <b>30 periode bulanan</b> valid untuk pemodelan SARIMA musiman.
+                </div>
+            </div>
+            """, unsafe_allow_html=True)
+
+    st.markdown("<div style='margin-top:0.75rem'></div>", unsafe_allow_html=True)
+    sc1, sc2, sc3 = st.columns(3, gap="medium")
+    sc1.markdown("""
+    <div class="step-card">
+        <div class="step-num" style="background:linear-gradient(135deg,#0F766E,#14B8A6);">1</div>
+        <div class="step-title">Eksplorasi &amp; Pola Musiman</div>
+        <p class="step-desc">Pantau tren historis, titik puncak/terendah, serta rata-rata musiman tiap bulan secara otomatis.</p>
+    </div>
+    """, unsafe_allow_html=True)
+    sc2.markdown("""
+    <div class="step-card">
+        <div class="step-num" style="background:linear-gradient(135deg,#0284C7,#38BDF8);">2</div>
+        <div class="step-title">Diagnostik Box-Jenkins</div>
+        <p class="step-desc">Uji stasioneritas ADF pada beberapa tingkat differencing dan baca plot ACF/PACF berbatas keyakinan.</p>
+    </div>
+    """, unsafe_allow_html=True)
+    sc3.markdown("""
+    <div class="step-card">
+        <div class="step-num" style="background:linear-gradient(135deg,#4338CA,#6366F1);">3</div>
+        <div class="step-title">Evaluasi &amp; Proyeksi Excel</div>
+        <p class="step-desc">Temukan orde terbaik lewat Grid Search AIC, validasi residual Ljung-Box, dan unduh hasil ramalan.</p>
+    </div>
+    """, unsafe_allow_html=True)
     st.stop()
 
 # ------------------------------------------------------------------ susun deret & konfigurasi parameter
@@ -545,18 +1106,18 @@ if y.isna().any():
 
 with st.sidebar:
     with st.expander("⚙️ 2. Orde Model SARIMA", expanded=True):
-        s_per = st.number_input("Periode musiman (s)", 2, 24, 12)
+        s_per = st.number_input("Periode musiman (s)", 2, 24, key="sarima_s")
         st.caption("**Orde Non-Musiman (p, d, q)**")
         c1, c2, c3 = st.columns(3)
-        p = c1.number_input("p (AR)", 0, 5, 1)
-        d = c2.number_input("d (Diff)", 0, 2, 1)
-        q = c3.number_input("q (MA)", 0, 5, 1)
+        p = c1.number_input("p (AR)", 0, 5, key="sarima_p")
+        d = c2.number_input("d (Diff)", 0, 2, key="sarima_d")
+        q = c3.number_input("q (MA)", 0, 5, key="sarima_q")
 
         st.caption("**Orde Musiman (P, D, Q)**")
         c4, c5, c6 = st.columns(3)
-        P = c4.number_input("P (SAR)", 0, 3, 0)
-        D = c5.number_input("D (SDiff)", 0, 2, 1)
-        Q = c6.number_input("Q (SMA)", 0, 3, 1)
+        P = c4.number_input("P (SAR)", 0, 3, key="sarima_P")
+        D = c5.number_input("D (SDiff)", 0, 2, key="sarima_D")
+        Q = c6.number_input("Q (SMA)", 0, 3, key="sarima_Q")
 
         st.markdown(
             f'<div class="sidebar-order-badge">SARIMA({p},{d},{q})({P},{D},{Q})[{s_per}]</div>',
@@ -573,15 +1134,16 @@ with st.sidebar:
 
 
 # ------------------------------------------------------------------ hero header
+nama_aman = html.escape(str(nama_sumber))
 st.markdown(f"""
 <div class="hero-card">
-    <div class="hero-badge">TIME SERIES FORECASTING · BOX-JENKINS</div>
-    <h1 class="hero-title">Peramalan Deret Waktu dengan SARIMA</h1>
-    <p class="hero-sub">
-        Dataset: <b>{nama_sumber}</b> &nbsp;·&nbsp;
-        Periode: <b>{y.index.min():%B %Y}</b> – <b>{y.index.max():%B %Y}</b> ({len(y)} bulan) &nbsp;·&nbsp;
-        Model: <b>SARIMA({p},{d},{q})({P},{D},{Q})[{s_per}]</b>
-    </p>
+    <div class="hero-badge">📈 TIME SERIES FORECASTING · BOX-JENKINS</div>
+    <h1 class="hero-title">SARIMA Forecasting Studio</h1>
+    <div class="hero-chips">
+        <span class="hero-chip">📄 Dataset: <b>{nama_aman}</b></span>
+        <span class="hero-chip">🗓️ Periode: <b>{y.index.min():%b %Y} – {y.index.max():%b %Y}</b> ({len(y)} bln)</span>
+        <span class="hero-chip">⚙️ Model: <b class="hero-chip-mono">SARIMA({p},{d},{q})({P},{D},{Q})[{s_per}]</b></span>
+    </div>
 </div>
 """, unsafe_allow_html=True)
 
@@ -601,24 +1163,59 @@ tab1, tab2, tab3, tab4, tab5 = st.tabs([
 
 # ------------------------------------------------------------------ tab 1
 with tab1:
+    perubahan_total = ((y.iloc[-1] - y.iloc[0]) / y.iloc[0] * 100) if y.iloc[0] != 0 else np.nan
     k1, k2, k3, k4 = st.columns(4)
-    k1.metric("Total Observasi", f"{len(y)} Bulan")
-    k2.metric("Rata-Rata Bulanan", fmt(y.mean(), 0))
-    k3.metric("Nilai Minimum", fmt(y.min(), 0), delta=f"{y.idxmin():%b %Y}", delta_color="off")
-    k4.metric("Nilai Maksimum", fmt(y.max(), 0), delta=f"{y.idxmax():%b %Y}", delta_color="off")
+    with k1:
+        st.markdown(render_kpi_card(
+            "Total Observasi", f"{len(y)} Bulan",
+            f"{y.index.min():%b %Y} – {y.index.max():%b %Y}",
+            "🗓️", "indigo"
+        ), unsafe_allow_html=True)
+    with k2:
+        st.markdown(render_kpi_card(
+            "Rata-Rata Bulanan", fmt(y.mean(), 0),
+            f"Std. Deviasi: {fmt(y.std(), 0)}",
+            "📊", "teal"
+        ), unsafe_allow_html=True)
+    with k3:
+        st.markdown(render_kpi_card(
+            "Nilai Minimum", fmt(y.min(), 0),
+            f"Terjadi pada {y.idxmin():%b %Y}",
+            "🔻", "amber"
+        ), unsafe_allow_html=True)
+    with k4:
+        tren_lbl = f"Tren awal→akhir: {perubahan_total:+.1f}%" if not np.isnan(perubahan_total) else f"Puncak: {y.idxmax():%b %Y}"
+        st.markdown(render_kpi_card(
+            "Nilai Maksimum", fmt(y.max(), 0),
+            f"{y.idxmax():%b %Y} · {tren_lbl}",
+            "🔺", "emerald"
+        ), unsafe_allow_html=True)
 
-    st.markdown("<br>", unsafe_allow_html=True)
-    st.plotly_chart(
-        plot_garis(
-            {"Data Aktual": (y, {"c": "#0F766E", "w": 2.8, "fill": "tozeroy", "fillcolor": "rgba(15, 118, 110, 0.08)"})},
-            f"Tren Historis Data — {nama_sumber}"
-        ),
-        use_container_width=True,
-    )
+    st.markdown("<div style='margin-top:0.85rem'></div>", unsafe_allow_html=True)
 
-    col_tb1, col_tb2 = st.columns(2)
+    col_chart_main, col_chart_season = st.columns([1.65, 1], gap="medium")
+    with col_chart_main:
+        with st.container(border=True):
+            render_section_header("📈", f"Tren Historis Data — {nama_sumber}", "Menampilkan pergerakan deret waktu beserta titik puncak & terendah.")
+            st.plotly_chart(
+                plot_garis(
+                    {"Data Aktual": (y, {"c": "#0F766E", "w": 2.8, "fill": "tozeroy", "fillcolor": "rgba(15, 118, 110, 0.09)"})},
+                    "",
+                    tinggi=360,
+                    tandai_ekstrem=True,
+                ),
+                use_container_width=True,
+            )
+
+    with col_chart_season:
+        with st.container(border=True):
+            render_section_header("🌦️", "Profil Musiman per Bulan", "Rata-rata historis per bulan untuk mendeteksi pola musiman.")
+            st.plotly_chart(plot_musiman_bulanan(y), use_container_width=True)
+
+    col_tb1, col_tb2 = st.columns(2, gap="medium")
     with col_tb1:
-        with st.expander("📋 Lihat Rincian Deret Waktu Terproses", expanded=True):
+        with st.container(border=True):
+            render_section_header("📋", "Rincian Deret Waktu Terproses", f"{len(y)} periode bulanan terurut kronologis.")
             tb = y.reset_index()
             tb.columns = ["Periode", "Nilai"]
             tb["Tahun"] = tb["Periode"].dt.year
@@ -629,18 +1226,22 @@ with tab1:
                 tb.style.format({"Nilai": "{:,.2f}"}),
                 use_container_width=True,
                 hide_index=True,
+                height=300,
             )
     with col_tb2:
-        with st.expander("🗂️ Pratinjau Data Mentah dari File CSV/Excel", expanded=True):
-            st.caption(f"Menampilkan {len(df_raw)} baris × {len(df_raw.columns)} kolom dari `{nama_sumber}`:")
-            st.dataframe(df_raw.head(20), use_container_width=True, hide_index=True)
+        with st.container(border=True):
+            render_section_header("🗂️", "Pratinjau Data Mentah", f"Menampilkan 20 baris pertama dari {len(df_raw)} baris × {len(df_raw.columns)} kolom.")
+            st.dataframe(df_raw.head(20), use_container_width=True, hide_index=True, height=300)
 
 # ------------------------------------------------------------------ tab 2
 with tab2:
     st.markdown("""
     <div class="info-banner">
-        <b>Uji Augmented Dickey-Fuller (ADF):</b> Menguji hipotesis nol (H₀) bahwa data tidak stasioner.
-        Jika <b>p-value &lt; 0,05</b>, maka data dinyatakan <b>stasioner</b> dan siap dimodelkan.
+        <div style="font-size:1.25rem;line-height:1;">🧪</div>
+        <div>
+            <b>Uji Augmented Dickey-Fuller (ADF):</b> Menguji hipotesis nol (H₀) bahwa data tidak stasioner.
+            Jika <b>p-value &lt; 0,05</b>, maka data dinyatakan <b>stasioner</b> dan siap digunakan untuk identifikasi ACF/PACF.
+        </div>
     </div>
     """, unsafe_allow_html=True)
 
@@ -657,25 +1258,64 @@ with tab2:
         if r:
             baris.append({"Transformasi Data": nm, "Jumlah Data (n)": len(z), **r})
 
-    st.dataframe(
-        pd.DataFrame(baris).style.format({"Statistik ADF": "{:.4f}", "p-value": "{:.4f}"}),
-        use_container_width=True,
-        hide_index=True,
-    )
+    adf_asli = uji_adf(y)
+    adf_aktif = uji_adf(varian[f"Sesuai pengaturan sidebar (d={d}, D={D})"])
+    s1, s2 = st.columns(2, gap="medium")
+    if adf_asli:
+        with s1:
+            st_ok = adf_asli["p-value"] < 0.05
+            st.markdown(render_kpi_card(
+                "Status Data Asli (d=0, D=0)",
+                f"p = {adf_asli['p-value']:.4f}",
+                "Stasioner" if st_ok else "Belum Stasioner — butuh differencing",
+                "✅" if st_ok else "⏳",
+                "emerald" if st_ok else "amber",
+            ), unsafe_allow_html=True)
+    if adf_aktif:
+        with s2:
+            st_ok2 = adf_aktif["p-value"] < 0.05
+            st.markdown(render_kpi_card(
+                f"Status Konfigurasi Aktif (d={d}, D={D})",
+                f"p = {adf_aktif['p-value']:.4f}",
+                "Stasioner — siap dimodelkan" if st_ok2 else "Belum Stasioner — coba ubah d / D",
+                "🎯" if st_ok2 else "⚠️",
+                "emerald" if st_ok2 else "rose",
+            ), unsafe_allow_html=True)
 
-    pilih = st.selectbox("Pilih transformasi data untuk divisualisasikan:", list(varian.keys()), index=len(varian) - 1)
-    st.plotly_chart(
-        plot_garis({pilih: (varian[pilih], {"c": "#0284C7", "w": 2.4})}, f"Visualisasi Deret: {pilih}"),
-        use_container_width=True,
-    )
+    st.markdown("<div style='margin-top:0.85rem'></div>", unsafe_allow_html=True)
+
+    with st.container(border=True):
+        render_section_header("📋", "Perbandingan Uji ADF Antar Transformasi", "Membandingkan tingkat kestasioneran sebelum dan sesudah differencing.")
+        st.dataframe(
+            pd.DataFrame(baris).style.format({"Statistik ADF": "{:.4f}", "p-value": "{:.4f}"}),
+            use_container_width=True,
+            hide_index=True,
+        )
+
+    with st.container(border=True):
+        render_section_header("📉", "Visualisasi Deret Hasil Transformasi", "Garis putus-putus menandakan rata-rata deret dan pita biru menunjukkan rentang ±2 standar deviasi.")
+        pilih = st.selectbox("Pilih transformasi data untuk divisualisasikan:", list(varian.keys()), index=len(varian) - 1)
+        s_pilih = varian[pilih]
+        st.plotly_chart(
+            plot_garis(
+                {pilih: (s_pilih, {"c": "#0284C7", "w": 2.4})},
+                "",
+                tinggi=360,
+                pita_mean=(float(s_pilih.mean()), float(s_pilih.std())),
+            ),
+            use_container_width=True,
+        )
 
 # ------------------------------------------------------------------ tab 3
 with tab3:
     z = diff_data(y, d, D, s_per)
     st.markdown(f"""
     <div class="info-banner">
-        Plot <b>ACF</b> dan <b>PACF</b> dihitung dari data setelah differencing <b>(d={d}, D={D}, s={s_per})</b>
-        dengan jumlah sampel efektif <b>n = {len(z)}</b>. Batang berwarna <b>merah</b> menunjukkan lag yang signifikan keluar dari batas ±1,96/√n.
+        <div style="font-size:1.25rem;line-height:1;">🔍</div>
+        <div>
+            Plot <b>ACF</b> dan <b>PACF</b> dihitung dari data setelah differencing <b>(d={d}, D={D}, s={s_per})</b>
+            dengan jumlah sampel efektif <b>n = {len(z)}</b>. Titik/batang berwarna <b>merah</b> menandakan lag yang signifikan keluar dari pita ±1,96/√n.
+        </div>
     </div>
     """, unsafe_allow_html=True)
 
@@ -684,34 +1324,54 @@ with tab3:
     else:
         nl = int(min(24, len(z) // 2 - 1))
         batas = 1.96 / np.sqrt(len(z))
-        col_acf, col_pacf = st.columns(2)
+        col_acf, col_pacf = st.columns(2, gap="medium")
         with col_acf:
-            st.plotly_chart(plot_acf(acf(z, nlags=nl), batas, "Autocorrelation Function (ACF)"), use_container_width=True)
+            with st.container(border=True):
+                render_section_header("📊", "Autocorrelation Function (ACF)", "Membantu mengidentifikasi orde Moving Average (q dan Q).")
+                st.plotly_chart(plot_acf(acf(z, nlags=nl), batas), use_container_width=True)
         with col_pacf:
-            st.plotly_chart(plot_acf(pacf(z, nlags=nl, method="ywm"), batas, "Partial Autocorrelation (PACF)"), use_container_width=True)
+            with st.container(border=True):
+                render_section_header("📊", "Partial Autocorrelation (PACF)", "Membantu mengidentifikasi orde Autoregressive (p dan P).")
+                st.plotly_chart(plot_acf(pacf(z, nlags=nl, method="ywm"), batas), use_container_width=True)
 
-        panduan_teks = (
-            f"**Panduan Membaca Plot:**\n"
-            f"- **Orde Non-Musiman (p, q):** Perhatikan lag awal (1–3) yang keluar dari garis putus-putus merah. "
-            f"PACF menunjukkan orde **p (AR)**, sedangkan ACF menunjukkan orde **q (MA)**.\n"
-            f"- **Orde Musiman (P, Q):** Perhatikan kelipatan lag musiman (**{s_per}, {2 * s_per}**). "
-            f"PACF menunjukkan orde **P (SAR)**, sedangkan ACF menunjukkan orde **Q (SMA)**."
-        )
-        st.info(panduan_teks)
+        with st.container(border=True):
+            render_section_header("📘", "Panduan Singkat Identifikasi Orde Box-Jenkins", "Gunakan pola cut-off pada lag signifikan di atas sebagai acuan parameter sidebar.")
+            g1, g2 = st.columns(2, gap="medium")
+            g1.markdown("""
+            <div class="guide-card">
+                <h4>🔹 Orde Non-Musiman (p, q)</h4>
+                <p>Amati lag awal (<b>1 – 3</b>) yang menembus pita keyakinan biru.<br>
+                • <b>PACF</b> yang terputus di lag awal → kandidat orde <b>p (AR)</b>.<br>
+                • <b>ACF</b> yang terputus di lag awal → kandidat orde <b>q (MA)</b>.</p>
+            </div>
+            """, unsafe_allow_html=True)
+            g2.markdown(f"""
+            <div class="guide-card">
+                <h4>🔸 Orde Musiman (P, Q) — s = {s_per}</h4>
+                <p>Amati kelipatan lag musiman (<b>{s_per}, {2 * s_per}</b>) yang keluar dari batas.<br>
+                • <b>PACF</b> signifikan pada kelipatan {s_per} → kandidat orde <b>P (SAR)</b>.<br>
+                • <b>ACF</b> signifikan pada kelipatan {s_per} → kandidat orde <b>Q (SMA)</b>.</p>
+            </div>
+            """, unsafe_allow_html=True)
 
 # ------------------------------------------------------------------ tab 4
 with tab4:
     order, sorder = (p, d, q), (P, D, Q, s_per)
 
-    col_title, col_btn = st.columns([3, 1])
-    with col_title:
-        st.subheader(f"Estimasi & Evaluasi Model SARIMA{order}{sorder[:3]}[{s_per}]")
-    with col_btn:
-        jalankan = st.button("▶️ Latih & Evaluasi Model", type="primary", use_container_width=True)
+    with st.container(border=True):
+        col_title, col_btn = st.columns([3, 1.2], vertical_alignment="center")
+        with col_title:
+            render_section_header(
+                "⚙️",
+                f"Estimasi & Evaluasi Model SARIMA{order}{sorder[:3]}[{s_per}]",
+                f"Validasi out-of-sample menggunakan {n_uji} bulan terakhir sebagai data uji.",
+            )
+        with col_btn:
+            jalankan = st.button("▶️ Latih & Evaluasi Model", type="primary", use_container_width=True)
 
-    with st.expander("🔎 Pencarian Otomatis Orde Terbaik (Grid Search AIC)"):
+    with st.expander("🔎 Pencarian Otomatis Orde Terbaik (Grid Search AIC)", expanded=False):
         st.caption("Menguji kombinasi p,q ∈ {0,1,2} dan P,Q ∈ {0,1} dengan d, D, s sesuai pengaturan sidebar.")
-        if st.button("Mulai Grid Search"):
+        if st.button("🚀 Mulai Grid Search"):
             hasil = []
             kombinasi = list(itertools.product([0, 1, 2], [0, 1, 2], [0, 1], [0, 1]))
             bar = st.progress(0.0, text="Mengevaluasi kandidat model SARIMA...")
@@ -729,13 +1389,26 @@ with tab4:
             bar.empty()
             if hasil:
                 st.session_state["grid"] = pd.DataFrame(hasil).sort_values("AIC").reset_index(drop=True)
-        if "grid" in st.session_state:
+
+        if "grid" in st.session_state and not st.session_state["grid"].empty:
+            grid_df = st.session_state["grid"]
+            top1 = grid_df.iloc[0]
+            cg1, cg2 = st.columns([2.5, 1.2], vertical_alignment="center")
+            with cg1:
+                st.success(f"🏆 Kandidat AIC Terendah: **{top1['Model']}** (AIC = {top1['AIC']:.2f} · BIC = {top1['BIC']:.2f})")
+            with cg2:
+                st.button(
+                    "⚡ Terapkan Orde Terbaik",
+                    type="primary",
+                    use_container_width=True,
+                    on_click=terapkan_orde_terbaik,
+                    args=(int(top1["p"]), int(top1["q"]), int(top1["P"]), int(top1["Q"])),
+                )
             st.dataframe(
-                st.session_state["grid"].head(10).style.format({"AIC": "{:.2f}", "BIC": "{:.2f}"}),
+                grid_df.head(10).style.format({"AIC": "{:.2f}", "BIC": "{:.2f}"}),
                 use_container_width=True,
                 hide_index=True,
             )
-            st.caption("💡 Tip: Masukkan angka p, q, P, Q dari baris paling atas (AIC terkecil) ke panel sidebar.")
 
     if jalankan:
         train, test = y.iloc[:-n_uji], y.iloc[-n_uji:]
@@ -761,75 +1434,121 @@ with tab4:
         m_te = metrik(h["test"], h["pred_uji"])
         tr_idx = h["fitted"].index
         m_tr = metrik(h["train"].loc[tr_idx], h["fitted"])
+        mape_lbl, mape_accent = kategori_mape(m_te["MAPE (%)"])
 
-        st.markdown("#### 📌 Metrik Akurasi Data Uji (Out-of-Sample)")
         mc1, mc2, mc3, mc4 = st.columns(4)
-        mc1.metric("MAE (Data Uji)", fmt(m_te["MAE"], 0))
-        mc2.metric("RMSE (Data Uji)", fmt(m_te["RMSE"], 0))
-        mc3.metric("MAPE (Data Uji)", f"{m_te['MAPE (%)']:.2f}%")
-        mc4.metric("MAPE (Data Latih)", f"{m_tr['MAPE (%)']:.2f}%")
+        with mc1:
+            st.markdown(render_kpi_card(
+                "MAE (Data Uji)", fmt(m_te["MAE"], 0),
+                f"{n_uji} bulan terakhir", "📏", "sky"
+            ), unsafe_allow_html=True)
+        with mc2:
+            st.markdown(render_kpi_card(
+                "RMSE (Data Uji)", fmt(m_te["RMSE"], 0),
+                "Akar rata-rata galat kuadrat", "📐", "indigo"
+            ), unsafe_allow_html=True)
+        with mc3:
+            st.markdown(render_kpi_card(
+                "MAPE (Data Uji)", f"{m_te['MAPE (%)']:.2f}%",
+                mape_lbl, "🎯", mape_accent
+            ), unsafe_allow_html=True)
+        with mc4:
+            st.markdown(render_kpi_card(
+                "MAPE (Data Latih)", f"{m_tr['MAPE (%)']:.2f}%",
+                "Akurasi In-Sample", "🧠", "teal"
+            ), unsafe_allow_html=True)
 
-        st.plotly_chart(
-            plot_garis({
-                "Data Aktual": (pd.concat([h["train"], h["test"]]), {"c": "#0F172A", "w": 2.4}),
-                "Fitted (Data Latih)": (h["fitted"], {"c": "#0D9488", "d": "dot", "w": 2.2}),
-                "Prediksi (Data Uji)": (h["pred_uji"], {"c": "#E11D48", "d": "dash", "m": True, "w": 2.6}),
-            }, "Perbandingan Aktual vs Fitted vs Prediksi Data Uji"),
-            use_container_width=True,
-        )
+        st.markdown("<div style='margin-top:0.85rem'></div>", unsafe_allow_html=True)
 
-        col_tbl1, col_tbl2 = st.columns(2)
-        with col_tbl1:
-            st.markdown("#### 📊 Ringkasan Metrik Kesalahan")
-            t = pd.DataFrame({
-                "Data Latih (In-Sample)": m_tr,
-                f"Data Uji ({n_uji} Bulan Terakhir)": m_te
-            }).T
-            st.dataframe(
-                t.style.format({"MAE": "{:,.0f}", "MSE": "{:,.0f}", "RMSE": "{:,.0f}", "MAPE (%)": "{:.2f}%"}),
+        with st.container(border=True):
+            render_section_header("📊", "Perbandingan Aktual vs Fitted vs Prediksi Data Uji", "Area berbayang merah muda menunjukkan periode pengujian (out-of-sample).")
+            st.plotly_chart(
+                plot_garis(
+                    {
+                        "Data Aktual": (pd.concat([h["train"], h["test"]]), {"c": "#0F172A", "w": 2.4}),
+                        "Fitted (Data Latih)": (h["fitted"], {"c": "#0D9488", "d": "dot", "w": 2.2}),
+                        "Prediksi (Data Uji)": (h["pred_uji"], {"c": "#E11D48", "d": "dash", "m": True, "w": 2.6}),
+                    },
+                    "",
+                    tinggi=400,
+                    zona_sorot=(h["test"].index.min(), h["test"].index.max(), "Zona Data Uji", "rgba(225, 29, 72, 0.06)"),
+                ),
                 use_container_width=True,
             )
 
-            st.markdown("#### 🧮 Estimasi Parameter (Full Data)")
-            mf = h["m_full"]
-            par = pd.DataFrame({"Koefisien": mf.params, "Std. Error": mf.bse, "p-value": mf.pvalues})
-            st.dataframe(par.style.format("{:.4f}"), use_container_width=True)
+        mf = h["m_full"]
+        col_tbl1, col_tbl2 = st.columns(2, gap="medium")
+        with col_tbl1:
+            with st.container(border=True):
+                render_section_header("🧮", "Ringkasan Metrik & Estimasi Parameter", "Evaluasi galat dan signifikansi koefisien (Full Data).")
+                t = pd.DataFrame({
+                    "Data Latih (In-Sample)": m_tr,
+                    f"Data Uji ({n_uji} Bulan Terakhir)": m_te
+                }).T
+                st.dataframe(
+                    t.style.format({"MAE": "{:,.0f}", "MSE": "{:,.0f}", "RMSE": "{:,.0f}", "MAPE (%)": "{:.2f}%"}),
+                    use_container_width=True,
+                )
 
-            ic1, ic2 = st.columns(2)
-            ic1.metric("Nilai AIC", fmt(mf.aic))
-            ic2.metric("Nilai BIC", fmt(mf.bic))
+                ic1, ic2 = st.columns(2)
+                with ic1:
+                    st.markdown(render_kpi_card("Nilai AIC", fmt(mf.aic), "Akaike Info Criterion", "🏷️", "teal"), unsafe_allow_html=True)
+                with ic2:
+                    st.markdown(render_kpi_card("Nilai BIC", fmt(mf.bic), "Bayesian Info Criterion", "🏷️", "indigo"), unsafe_allow_html=True)
+
+                st.markdown("<div style='margin-top:0.75rem'></div>", unsafe_allow_html=True)
+                par = pd.DataFrame({"Koefisien": mf.params, "Std. Error": mf.bse, "p-value": mf.pvalues})
+                st.dataframe(par.style.format("{:.4f}"), use_container_width=True)
 
         with col_tbl2:
-            st.markdown("#### 📋 Rincian Prediksi vs Aktual (Data Uji)")
-            tb = pd.DataFrame({
-                "Periode": h["test"].index.strftime("%b %Y"),
-                "Aktual": h["test"].values,
-                "Ramalan": h["pred_uji"].values
-            })
-            tb["Galat"] = tb["Aktual"] - tb["Ramalan"]
-            tb["APE (%)"] = np.where(tb["Aktual"] != 0, tb["Galat"].abs() / tb["Aktual"] * 100, np.nan)
-            st.dataframe(
-                tb.style.format({
-                    "Aktual": "{:,.0f}", "Ramalan": "{:,.0f}",
-                    "Galat": "{:,.0f}", "APE (%)": "{:.2f}%"
-                }),
-                use_container_width=True,
-                hide_index=True,
-            )
+            with st.container(border=True):
+                render_section_header("📋", "Rincian Prediksi vs Aktual (Data Uji)", "Selisih galat per bulan pada periode validasi.")
+                tb = pd.DataFrame({
+                    "Periode": h["test"].index.strftime("%b %Y"),
+                    "Aktual": h["test"].values,
+                    "Ramalan": h["pred_uji"].values
+                })
+                tb["Galat"] = tb["Aktual"] - tb["Ramalan"]
+                tb["APE (%)"] = np.where(tb["Aktual"] != 0, tb["Galat"].abs() / tb["Aktual"] * 100, np.nan)
+                st.dataframe(
+                    tb.style.format({
+                        "Aktual": "{:,.0f}", "Ramalan": "{:,.0f}",
+                        "Galat": "{:,.0f}", "APE (%)": "{:.2f}%"
+                    }),
+                    use_container_width=True,
+                    hide_index=True,
+                )
 
-        st.markdown("#### 🧪 Diagnostik Residual (Uji White Noise)")
         res = mf.resid.iloc[d + D * s_per:]
         lb = acorr_ljungbox(res, lags=[min(10, max(1, len(res) // 4))], return_df=True)
         pv = float(lb["lb_pvalue"].iloc[0])
-        if pv > 0.05:
-            st.success(f"**Uji Ljung-Box:** p-value = **{pv:.4f}** (> 0,05) → Residual bersifat acak (*white noise*), model layak digunakan.")
-        else:
-            st.warning(f"**Uji Ljung-Box:** p-value = **{pv:.4f}** (≤ 0,05) → Masih terdapat autokorelasi pada residual, pertimbangkan penyesuaian orde.")
 
-        st.plotly_chart(
-            plot_garis({"Residual Model": (res, {"c": "#6366F1", "w": 2.0})}, "Plot Residual Model SARIMA", tinggi=320),
-            use_container_width=True,
-        )
+        with st.container(border=True):
+            render_section_header("🧪", "Diagnostik Residual (Uji White Noise)", "Memastikan residual model acak dan tidak menyimpan pola autokorelasi tersisa.")
+            if pv > 0.05:
+                st.markdown(f"""
+                <div class="status-card-ok">
+                    <b>✅ Uji Ljung-Box Lolos (White Noise):</b> p-value = <b>{pv:.4f}</b> (&gt; 0,05).
+                    Residual bersifat acak tanpa autokorelasi signifikan — model layak digunakan untuk peramalan.
+                </div>
+                """, unsafe_allow_html=True)
+            else:
+                st.markdown(f"""
+                <div class="status-card-warn">
+                    <b>⚠️ Uji Ljung-Box Belum Lolos:</b> p-value = <b>{pv:.4f}</b> (≤ 0,05).
+                    Masih terdapat autokorelasi pada residual — pertimbangkan menyesuaikan orde p, q, P, atau Q.
+                </div>
+                """, unsafe_allow_html=True)
+
+            cr1, cr2 = st.columns([1.4, 1], gap="medium")
+            with cr1:
+                st.plotly_chart(
+                    plot_garis({"Residual Model": (res, {"c": "#6366F1", "w": 2.0})}, "Deret Residual Seiring Waktu", tinggi=310),
+                    use_container_width=True,
+                )
+            with cr2:
+                st.plotly_chart(plot_distribusi_residual(res), use_container_width=True)
+
         with st.expander("📄 Lihat Output Statistik Lengkap (statsmodels summary)"):
             st.text(mf.summary().as_text())
     elif h:
@@ -846,59 +1565,97 @@ with tab5:
         fc = h["m_full"].get_forecast(steps=n_ramal)
         mean = fc.predicted_mean.clip(lower=0)
         ci = fc.conf_int(alpha=0.05).clip(lower=0)
+        delta_vs_last = ((mean.mean() - y.iloc[-1]) / y.iloc[-1] * 100) if y.iloc[-1] != 0 else np.nan
 
-        f1, f2, f3 = st.columns(3)
-        f1.metric("Horizon Peramalan", f"{n_ramal} Bulan Ke Depan")
-        f2.metric("Rata-Rata Hasil Ramalan", fmt(mean.mean(), 0))
-        f3.metric(
-            "Puncak Ramalan Tertinggi",
-            fmt(mean.max(), 0),
-            delta=f"{mean.idxmax():%b %Y}",
-            delta_color="off"
-        )
+        f1, f2, f3, f4 = st.columns(4)
+        with f1:
+            st.markdown(render_kpi_card(
+                "Horizon Peramalan", f"{n_ramal} Bulan",
+                f"{mean.index.min():%b %Y} – {mean.index.max():%b %Y}",
+                "🔭", "indigo"
+            ), unsafe_allow_html=True)
+        with f2:
+            st.markdown(render_kpi_card(
+                "Rata-Rata Ramalan", fmt(mean.mean(), 0),
+                f"vs aktual terakhir: {delta_vs_last:+.1f}%" if not np.isnan(delta_vs_last) else "Proyeksi rata-rata",
+                "📊", "teal"
+            ), unsafe_allow_html=True)
+        with f3:
+            st.markdown(render_kpi_card(
+                "Puncak Ramalan", fmt(mean.max(), 0),
+                f"Terjadi pada {mean.idxmax():%b %Y}",
+                "🚀", "emerald"
+            ), unsafe_allow_html=True)
+        with f4:
+            st.markdown(render_kpi_card(
+                "Titik Terendah", fmt(mean.min(), 0),
+                f"Terjadi pada {mean.idxmin():%b %Y}",
+                "📉", "amber"
+            ), unsafe_allow_html=True)
 
-        st.markdown("<br>", unsafe_allow_html=True)
-        st.plotly_chart(
-            plot_garis(
-                {
-                    "Data Aktual": (y, {"c": "#0F172A", "w": 2.5}),
-                    "Hasil Peramalan": (mean, {"c": "#E11D48", "d": "dash", "m": True, "w": 2.8}),
-                },
+        st.markdown("<div style='margin-top:0.85rem'></div>", unsafe_allow_html=True)
+
+        # Sambungkan titik aktual terakhir dengan titik ramalan pertama agar garis terlihat mulus
+        mean_sambung = pd.concat([y.iloc[-1:], mean])
+
+        with st.container(border=True):
+            render_section_header(
+                "🚀",
                 f"Proyeksi Peramalan {n_ramal} Bulan Ke Depan — SARIMA{order}{sorder[:3]}[{s_per}]",
-                ci=ci,
-                tinggi=450,
-            ),
-            use_container_width=True,
-        )
-
-        col_out, col_dl = st.columns([3, 1])
-        with col_out:
-            st.markdown("#### 📋 Tabel Proyeksi Nilai Peramalan")
-        with col_dl:
-            out = pd.DataFrame({
-                "Periode": mean.index.strftime("%b %Y"),
-                "Ramalan": mean.values,
-                "Batas Bawah 95%": ci.iloc[:, 0].values,
-                "Batas Atas 95%": ci.iloc[:, 1].values,
-            })
-            buf = io.BytesIO()
-            with pd.ExcelWriter(buf, engine="openpyxl") as w:
-                out.to_excel(w, index=False, sheet_name="Hasil_Ramalan_SARIMA")
-            st.download_button(
-                "⬇️ Unduh Excel (.xlsx)",
-                buf.getvalue(),
-                "hasil_ramalan_sarima.xlsx",
-                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                "Area merah muda menunjukkan horizon proyeksi dengan interval kepercayaan 95%.",
+            )
+            st.plotly_chart(
+                plot_garis(
+                    {
+                        "Data Aktual": (y, {"c": "#0F172A", "w": 2.5}),
+                        "Hasil Peramalan": (mean_sambung, {"c": "#E11D48", "d": "dash", "m": True, "w": 2.8}),
+                    },
+                    "",
+                    ci=ci,
+                    tinggi=430,
+                    zona_sorot=(mean.index.min(), mean.index.max(), "Horizon Peramalan", "rgba(225, 29, 72, 0.05)"),
+                ),
                 use_container_width=True,
             )
 
-        st.dataframe(
-            out.style.format({
-                "Ramalan": "{:,.0f}",
-                "Batas Bawah 95%": "{:,.0f}",
-                "Batas Atas 95%": "{:,.0f}",
-            }),
-            use_container_width=True,
-            hide_index=True,
-        )
-        st.caption("ℹ️ Nilai ramalan dan batas interval kepercayaan dibatasi minimal 0 agar tetap relevan dengan konteks jumlah penumpang.")
+        out = pd.DataFrame({
+            "Periode": mean.index.strftime("%b %Y"),
+            "Ramalan": mean.values,
+            "Batas Bawah 95%": ci.iloc[:, 0].values,
+            "Batas Atas 95%": ci.iloc[:, 1].values,
+        })
+        buf = io.BytesIO()
+        with pd.ExcelWriter(buf, engine="openpyxl") as w:
+            out.to_excel(w, index=False, sheet_name="Hasil_Ramalan_SARIMA")
+
+        with st.container(border=True):
+            col_out, col_dl = st.columns([3, 1.1], vertical_alignment="center")
+            with col_out:
+                render_section_header("📋", "Tabel Proyeksi Nilai Peramalan", "Lengkap dengan batas bawah dan batas atas interval kepercayaan 95%.")
+            with col_dl:
+                st.download_button(
+                    "⬇️ Unduh Excel (.xlsx)",
+                    buf.getvalue(),
+                    "hasil_ramalan_sarima.xlsx",
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    use_container_width=True,
+                )
+
+            max_val_tbl = float(max(out["Batas Atas 95%"].max(), 1.0))
+            st.dataframe(
+                out,
+                use_container_width=True,
+                hide_index=True,
+                column_config={
+                    "Periode": st.column_config.TextColumn("Periode"),
+                    "Ramalan": st.column_config.ProgressColumn(
+                        "Proyeksi Ramalan",
+                        format="%,.0f",
+                        min_value=0.0,
+                        max_value=max_val_tbl,
+                    ),
+                    "Batas Bawah 95%": st.column_config.NumberColumn("Batas Bawah 95%", format="%,.0f"),
+                    "Batas Atas 95%": st.column_config.NumberColumn("Batas Atas 95%", format="%,.0f"),
+                },
+            )
+            st.caption("ℹ️ Nilai ramalan dan batas interval kepercayaan dibatasi minimal 0 agar tetap relevan dengan konteks jumlah penumpang/volume.")
