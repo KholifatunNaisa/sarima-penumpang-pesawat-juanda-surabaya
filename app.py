@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Aplikasi Peramalan SARIMA (Streamlit) — Tampilan Bersih & Deteksi Header Akurat."""
+"""Aplikasi Peramalan SARIMA (Streamlit) — Mendukung Format Memanjang ke Bawah & ke Samping."""
 import io
 import itertools
 import warnings
@@ -205,18 +205,26 @@ BULAN = {
 
 # ------------------------------------------------------------------ util pembaca file
 def deteksi_header(raw: pd.DataFrame) -> pd.DataFrame:
-    """Mendeteksi baris header tabel secara akurat, melewati judul laporan di atas tabel."""
+    """Mendeteksi format tabel (vertikal atau horizontal/memanjang ke samping) & baris header."""
+    # Cek apakah tabel berbentuk horizontal (memanjang ke samping)
+    if raw.shape[1] > 12:
+        for i in range(min(10, len(raw))):
+            first_cell = str(raw.iloc[i, 0]).strip().lower() if pd.notna(raw.iloc[i, 0]) else ""
+            if first_cell in ("tahun", "year", "periode", "bulan", "month"):
+                sub = raw.iloc[i:].dropna(how="all").reset_index(drop=True)
+                sub_t = sub.T.reset_index(drop=True)
+                sub_t.columns = [str(c).strip() if pd.notna(c) else f"Kolom_{j+1}" for j, c in enumerate(sub_t.iloc[0])]
+                df_h = sub_t.iloc[1:].dropna(how="all").reset_index(drop=True)
+                return df_h
+
     idx = 0
     kata_kunci = {"tahun", "bulan", "tanggal", "periode", "year", "month", "date", "waktu"}
-
-    # Prioritas 1: Cari baris yang mengandung nama kolom waktu standar
     for i in range(min(15, len(raw))):
         vals = [str(v).strip().lower() for v in raw.iloc[i].dropna()]
         if any(any(k in v for k in kata_kunci) for v in vals) and len(vals) >= 2:
             idx = i
             break
     else:
-        # Prioritas 2: Cari baris pertama yang punya >= 2 kolom terisi dan baris berikutnya juga >= 2 kolom
         for i in range(min(15, len(raw) - 1)):
             if raw.iloc[i].notna().sum() >= 2 and raw.iloc[i + 1].notna().sum() >= 2:
                 idx = i
@@ -520,6 +528,14 @@ with st.sidebar:
                 if not any("tahun" in k.lower() or "year" in k.lower() for k in kolom):
                     default_mode_idx = 1
 
+            # Deteksi otomatis indeks kolom nilai (menghindari kolom persentase MoM/YoY)
+            kandidat_nilai = [
+                i for i, k in enumerate(kolom)
+                if any(w in k.lower() for w in ("jumlah", "penumpang", "nilai", "value", "total", "volume", "aktual"))
+                and "%" not in k and "perubahan" not in k.lower()
+            ]
+            idx_val = kandidat_nilai[0] if kandidat_nilai else len(kolom) - 1
+
             mode = st.radio("Format kolom waktu:", ["Kolom Tahun + Bulan", "Satu kolom tanggal"], index=default_mode_idx)
             kol_tahun = kol_bulan = kol_tanggal = None
             if mode == "Kolom Tahun + Bulan":
@@ -527,11 +543,11 @@ with st.sidebar:
                 idx_bln = next((i for i, k in enumerate(kolom) if "bulan" in k.lower() or "month" in k.lower()), min(1, len(kolom) - 1))
                 kol_tahun = st.selectbox("Kolom Tahun:", kolom, index=idx_thn)
                 kol_bulan = st.selectbox("Kolom Bulan:", kolom, index=idx_bln)
-                kol_nilai = st.selectbox("Kolom Nilai:", kolom, index=len(kolom) - 1)
+                kol_nilai = st.selectbox("Kolom Nilai:", kolom, index=idx_val)
             else:
                 idx_tgl = next((i for i, k in enumerate(kolom) if any(w in k.lower() for w in ("tgl", "tanggal", "date", "periode"))), 0)
                 kol_tanggal = st.selectbox("Kolom Tanggal:", kolom, index=idx_tgl)
-                kol_nilai = st.selectbox("Kolom Nilai:", kolom, index=len(kolom) - 1)
+                kol_nilai = st.selectbox("Kolom Nilai:", kolom, index=idx_val)
 
     # Halaman Dropzone Utama jika belum ada file yang diunggah
     if df_raw is None:
@@ -558,9 +574,9 @@ with st.sidebar:
 
             st.markdown("""
             **Ketentuan Format Data yang Didukung:**
-            - **Format 1 (Kolom Terpisah):** Memiliki kolom **Tahun**, **Bulan** (nama bulan Indonesia/Inggris atau angka `1–12`), dan **Nilai**.
-            - **Format 2 (Tanggal Tunggal):** Memiliki kolom **Tanggal** (misal `2021-01-01` atau `Jan 2021`) dan **Nilai**.
-            - **Multi-Sheet & Pemisah CSV:** Mendukung pemilihan *sheet* pada file `.xlsx/.xls` serta deteksi otomatis pemisah koma (`,`) atau titik koma (`;`) pada `.csv`.
+            - **Format 1 (Memanjang ke Bawah / Kolom Terpisah):** Memiliki kolom **Tahun**, **Bulan** (nama bulan Indonesia/Inggris atau angka `1–12`), dan **Nilai**.
+            - **Format 2 (Memanjang ke Samping / Horizontal):** Baris Tahun, Bulan, dan Nilai tersusun mendatar (otomatis ditranspose).
+            - **Format 3 (Tanggal Tunggal):** Memiliki kolom **Tanggal** (misal `2021-01-01` atau `Jan 2021`) dan **Nilai**.
             """)
         with col_tpl:
             st.markdown("### 📥 Unduh Contoh Format")
