@@ -242,8 +242,8 @@ def baca_file_bytes(file_bytes: bytes, nama_file: str, sheet_name=0, sep_csv="Ot
             sep = ","
         elif sep_csv == "Titik koma (;)":
             sep = ";"
-        elif sep_csv == "Tab (\t)":
-            sep = "	"
+        elif sep_csv == "Tab (\\t)":
+            sep = "\t"
         else:
             baris_awal = next((ln for ln in teks.splitlines() if ln.strip()), "")
             sep = ";" if baris_awal.count(";") > baris_awal.count(",") else ","
@@ -490,7 +490,7 @@ with st.sidebar:
                 if len(sheets) > 1:
                     selected_sheet = st.selectbox("Pilih Sheet Excel:", sheets, index=0)
                 elif nama_sumber.lower().endswith(".csv"):
-                    sep_csv = st.selectbox("Pemisah kolom CSV:", ["Otomatis", "Koma (,)", "Titik koma (;)", "Tab (\t)"])
+                    sep_csv = st.selectbox("Pemisah kolom CSV:", ["Otomatis", "Koma (,)", "Titik koma (;)", "Tab (\\t)"])
                 try:
                     df_raw = baca_file_bytes(
                         st.session_state["uploaded_bytes"],
@@ -726,15 +726,14 @@ with tab3:
         with col_pacf:
             st.plotly_chart(plot_acf(pacf(z, nlags=nl, method="ywm"), batas, "Partial Autocorrelation (PACF)"), use_container_width=True)
 
-        st.info(
-            f"**Panduan Membaca Plot:**
-"
+        panduan_teks = (
+            f"**Panduan Membaca Plot:**\n"
             f"- **Orde Non-Musiman (p, q):** Perhatikan lag awal (1–3) yang keluar dari garis putus-putus merah. "
-            f"PACF menunjukkan orde **p (AR)**, sedangkan ACF menunjukkan orde **q (MA)**.
-"
+            f"PACF menunjukkan orde **p (AR)**, sedangkan ACF menunjukkan orde **q (MA)**.\n"
             f"- **Orde Musiman (P, Q):** Perhatikan kelipatan lag musiman (**{s_per}, {2 * s_per}**). "
             f"PACF menunjukkan orde **P (SAR)**, sedangkan ACF menunjukkan orde **Q (SMA)**."
         )
+        st.info(panduan_teks)
 
 # ------------------------------------------------------------------ tab 4
 with tab4:
