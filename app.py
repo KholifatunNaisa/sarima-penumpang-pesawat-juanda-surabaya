@@ -674,8 +674,10 @@ def plot_garis(
 
     if zona_sorot is not None:
         x0, x1, label_zona, warna_zona = zona_sorot
+        x0_s = pd.Timestamp(x0).strftime("%Y-%m-%d")
+        x1_s = pd.Timestamp(x1).strftime("%Y-%m-%d")
         fig.add_vrect(
-            x0=x0, x1=x1,
+            x0=x0_s, x1=x1_s,
             fillcolor=warna_zona,
             layer="below",
             line_width=0,
@@ -683,7 +685,7 @@ def plot_garis(
             annotation_position="top left",
             annotation_font=dict(size=11, color="#475569", family="Plus Jakarta Sans"),
         )
-        fig.add_vline(x=x0, line_dash="dot", line_color="#94A3B8", line_width=1.4)
+        fig.add_vline(x=x0_s, line_dash="dot", line_color="#94A3B8", line_width=1.4)
 
     if pita_mean is not None:
         mu, sd = pita_mean
@@ -1641,21 +1643,13 @@ with tab5:
                     use_container_width=True,
                 )
 
-            max_val_tbl = float(max(out["Batas Atas 95%"].max(), 1.0))
             st.dataframe(
-                out,
+                out.style.format({
+                    "Ramalan": "{:,.0f}",
+                    "Batas Bawah 95%": "{:,.0f}",
+                    "Batas Atas 95%": "{:,.0f}",
+                }),
                 use_container_width=True,
                 hide_index=True,
-                column_config={
-                    "Periode": st.column_config.TextColumn("Periode"),
-                    "Ramalan": st.column_config.ProgressColumn(
-                        "Proyeksi Ramalan",
-                        format="%,.0f",
-                        min_value=0.0,
-                        max_value=max_val_tbl,
-                    ),
-                    "Batas Bawah 95%": st.column_config.NumberColumn("Batas Bawah 95%", format="%,.0f"),
-                    "Batas Atas 95%": st.column_config.NumberColumn("Batas Atas 95%", format="%,.0f"),
-                },
             )
             st.caption("ℹ️ Nilai ramalan dan batas interval kepercayaan dibatasi minimal 0 agar tetap relevan dengan konteks jumlah penumpang/volume.")
