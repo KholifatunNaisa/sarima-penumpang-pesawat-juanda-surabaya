@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Aplikasi Peramalan SARIMA (Streamlit) — Mendukung Format Memanjang ke Bawah & ke Samping."""
+"""Aplikasi Peramalan SARIMA (Streamlit) — Tampilan Bersih & Deteksi Header Akurat."""
 import io
 import itertools
 import warnings
@@ -206,7 +206,6 @@ BULAN = {
 # ------------------------------------------------------------------ util pembaca file
 def deteksi_header(raw: pd.DataFrame) -> pd.DataFrame:
     """Mendeteksi format tabel (vertikal atau horizontal/memanjang ke samping) & baris header."""
-    # Cek apakah tabel berbentuk horizontal (memanjang ke samping)
     if raw.shape[1] > 12:
         for i in range(min(10, len(raw))):
             first_cell = str(raw.iloc[i, 0]).strip().lower() if pd.notna(raw.iloc[i, 0]) else ""
@@ -277,36 +276,6 @@ def baca_file_bytes(file_bytes: bytes, nama_file: str, sheet_name=0, sep_csv="Ot
 def baca_file_lokal(path: str) -> pd.DataFrame:
     with open(path, "rb") as f:
         return baca_file_bytes(f.read(), path)
-
-
-def buat_template_excel() -> bytes:
-    """Membuat file template Excel siap pakai untuk diunduh pengguna."""
-    dates = pd.date_range("2021-01-01", periods=36, freq="MS")
-    nama_bln = ["Januari", "Februari", "Maret", "April", "Mei", "Juni",
-                "Juli", "Agustus", "September", "Oktober", "November", "Desember"]
-    np.random.seed(42)
-    base = 1000 + np.arange(36) * 15 + 180 * np.sin(2 * np.pi * np.arange(36) / 12) + np.random.normal(0, 35, 36)
-    df_tpl = pd.DataFrame({
-        "Tahun": dates.year,
-        "Bulan": [nama_bln[m - 1] for m in dates.month],
-        "Nilai": np.round(base, 0).astype(int),
-    })
-    buf = io.BytesIO()
-    with pd.ExcelWriter(buf, engine="openpyxl") as writer:
-        df_tpl.to_excel(writer, index=False, sheet_name="Data_Bulanan")
-    return buf.getvalue()
-
-
-def buat_template_csv() -> bytes:
-    """Membuat file template CSV siap pakai untuk diunduh pengguna."""
-    dates = pd.date_range("2021-01-01", periods=36, freq="MS")
-    np.random.seed(42)
-    base = 1000 + np.arange(36) * 15 + 180 * np.sin(2 * np.pi * np.arange(36) / 12) + np.random.normal(0, 35, 36)
-    df_tpl = pd.DataFrame({
-        "Tanggal": dates.strftime("%Y-%m-%d"),
-        "Nilai": np.round(base, 0).astype(int),
-    })
-    return df_tpl.to_csv(index=False).encode("utf-8")
 
 
 def bersihkan_angka(series: pd.Series) -> pd.Series:
@@ -528,7 +497,6 @@ with st.sidebar:
                 if not any("tahun" in k.lower() or "year" in k.lower() for k in kolom):
                     default_mode_idx = 1
 
-            # Deteksi otomatis indeks kolom nilai (menghindari kolom persentase MoM/YoY)
             kandidat_nilai = [
                 i for i, k in enumerate(kolom)
                 if any(w in k.lower() for w in ("jumlah", "penumpang", "nilai", "value", "total", "volume", "aktual"))
@@ -549,67 +517,33 @@ with st.sidebar:
                 kol_tanggal = st.selectbox("Kolom Tanggal:", kolom, index=idx_tgl)
                 kol_nilai = st.selectbox("Kolom Nilai:", kolom, index=idx_val)
 
-    # Halaman Dropzone Utama jika belum ada file yang diunggah
-    if df_raw is None:
-        st.markdown("""
-        <div class="hero-card">
-            <div class="hero-badge">TIME SERIES FORECASTING · BOX-JENKINS</div>
-            <h1 class="hero-title">Peramalan Deret Waktu dengan SARIMA</h1>
-            <p class="hero-sub">Unggah file dataset CSV atau Excel Anda untuk memulai analisis stasioneritas, ACF/PACF, evaluasi model, hingga proyeksi masa depan.</p>
-        </div>
-        """, unsafe_allow_html=True)
+# ------------------------------------------------------------------ area utama saat belum ada file
+if df_raw is None:
+    st.markdown("""
+    <div class="hero-card">
+        <div class="hero-badge">TIME SERIES FORECASTING · BOX-JENKINS</div>
+        <h1 class="hero-title">Peramalan Deret Waktu dengan SARIMA</h1>
+        <p class="hero-sub">Silakan unggah dataset CSV atau Excel melalui panel di sebelah kiri untuk memulai peramalan.</p>
+    </div>
+    """, unsafe_allow_html=True)
+    st.info("👈 Gunakan panel **📂 1. Sumber & Unggah File Data** di sidebar kiri untuk mengunggah file `.csv` / `.xlsx` Anda atau memilih data contoh.")
+    st.stop()
 
-        col_up_main, col_tpl = st.columns([2.2, 1])
-        with col_up_main:
-            st.markdown("### 📤 Unggah Dataset CSV atau Excel")
-            up_main = st.file_uploader(
-                "Tarik dan lepas file CSV / Excel (.csv, .xlsx, .xls) ke kotak ini, atau klik Browse files",
-                type=["csv", "xlsx", "xls"],
-                key="main_uploader",
-            )
-            if up_main is not None:
-                st.session_state["uploaded_bytes"] = up_main.getvalue()
-                st.session_state["uploaded_name"] = up_main.name
-                st.rerun()
+# ------------------------------------------------------------------ susun deret & konfigurasi parameter
+try:
+    y = susun_deret(df_raw, kol_tahun, kol_bulan, kol_nilai, kol_tanggal, mode)
+except Exception as e:
+    st.error(f"Gagal menyusun deret waktu dari kolom yang dipilih: {e}")
+    st.stop()
 
-            st.markdown("""
-            **Ketentuan Format Data yang Didukung:**
-            - **Format 1 (Memanjang ke Bawah / Kolom Terpisah):** Memiliki kolom **Tahun**, **Bulan** (nama bulan Indonesia/Inggris atau angka `1–12`), dan **Nilai**.
-            - **Format 2 (Memanjang ke Samping / Horizontal):** Baris Tahun, Bulan, dan Nilai tersusun mendatar (otomatis ditranspose).
-            - **Format 3 (Tanggal Tunggal):** Memiliki kolom **Tanggal** (misal `2021-01-01` atau `Jan 2021`) dan **Nilai**.
-            """)
-        with col_tpl:
-            st.markdown("### 📥 Unduh Contoh Format")
-            st.caption("Belum punya file? Unduh template siap pakai di bawah ini untuk uji coba:")
-            st.download_button(
-                "⬇️ Template Excel (.xlsx)",
-                data=buat_template_excel(),
-                file_name="template_data_sarima.xlsx",
-                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                use_container_width=True,
-            )
-            st.download_button(
-                "⬇️ Template CSV (.csv)",
-                data=buat_template_csv(),
-                file_name="template_data_sarima.csv",
-                mime="text/csv",
-                use_container_width=True,
-            )
-        st.stop()
+if len(y) < 30:
+    st.error(f"Data hanya terbaca {len(y)} periode yang valid (minimal 30 bulan diperlukan untuk SARIMA musiman). Periksa kembali pemetaan kolom Tahun/Bulan/Tanggal di sidebar.")
+    st.stop()
+if y.isna().any():
+    st.warning(f"Ditemukan {int(y.isna().sum())} bulan kosong; otomatis diisi dengan interpolasi linear.")
+    y = y.interpolate()
 
-    try:
-        y = susun_deret(df_raw, kol_tahun, kol_bulan, kol_nilai, kol_tanggal, mode)
-    except Exception as e:
-        st.error(f"Gagal menyusun deret waktu dari kolom yang dipilih: {e}")
-        st.stop()
-
-    if len(y) < 30:
-        st.error(f"Data hanya terbaca {len(y)} periode yang valid (minimal 30 bulan diperlukan untuk SARIMA musiman). Periksa kembali pemetaan kolom Tahun/Bulan/Tanggal di sidebar.")
-        st.stop()
-    if y.isna().any():
-        st.warning(f"Ditemukan {int(y.isna().sum())} bulan kosong; otomatis diisi dengan interpolasi linear.")
-        y = y.interpolate()
-
+with st.sidebar:
     with st.expander("⚙️ 2. Orde Model SARIMA", expanded=True):
         s_per = st.number_input("Periode musiman (s)", 2, 24, 12)
         st.caption("**Orde Non-Musiman (p, d, q)**")
