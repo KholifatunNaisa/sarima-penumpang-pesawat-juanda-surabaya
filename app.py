@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Aplikasi Peramalan SARIMA (Streamlit) — Tampilan Bersih Tanpa Toolbar GitHub/Streamlit."""
+"""Aplikasi Peramalan SARIMA (Streamlit) — Tampilan Bersih & Deteksi Header Akurat."""
 import io
 import itertools
 import warnings
@@ -205,12 +205,23 @@ BULAN = {
 
 # ------------------------------------------------------------------ util pembaca file
 def deteksi_header(raw: pd.DataFrame) -> pd.DataFrame:
-    """Mendeteksi baris header secara otomatis jika ada judul di baris paling atas."""
+    """Mendeteksi baris header tabel secara akurat, melewati judul laporan di atas tabel."""
     idx = 0
-    for i in range(min(10, len(raw))):
-        if raw.iloc[i].notna().sum() >= 2:
+    kata_kunci = {"tahun", "bulan", "tanggal", "periode", "year", "month", "date", "waktu"}
+
+    # Prioritas 1: Cari baris yang mengandung nama kolom waktu standar
+    for i in range(min(15, len(raw))):
+        vals = [str(v).strip().lower() for v in raw.iloc[i].dropna()]
+        if any(any(k in v for k in kata_kunci) for v in vals) and len(vals) >= 2:
             idx = i
             break
+    else:
+        # Prioritas 2: Cari baris pertama yang punya >= 2 kolom terisi dan baris berikutnya juga >= 2 kolom
+        for i in range(min(15, len(raw) - 1)):
+            if raw.iloc[i].notna().sum() >= 2 and raw.iloc[i + 1].notna().sum() >= 2:
+                idx = i
+                break
+
     df = raw.iloc[idx + 1:].copy()
     df.columns = [str(c).strip() if pd.notna(c) else f"Kolom_{j+1}" for j, c in enumerate(raw.iloc[idx])]
     df = df.dropna(how="all").reset_index(drop=True)
@@ -512,11 +523,14 @@ with st.sidebar:
             mode = st.radio("Format kolom waktu:", ["Kolom Tahun + Bulan", "Satu kolom tanggal"], index=default_mode_idx)
             kol_tahun = kol_bulan = kol_tanggal = None
             if mode == "Kolom Tahun + Bulan":
-                kol_tahun = st.selectbox("Kolom Tahun:", kolom, index=0)
-                kol_bulan = st.selectbox("Kolom Bulan:", kolom, index=min(1, len(kolom) - 1))
+                idx_thn = next((i for i, k in enumerate(kolom) if "tahun" in k.lower() or "year" in k.lower()), 0)
+                idx_bln = next((i for i, k in enumerate(kolom) if "bulan" in k.lower() or "month" in k.lower()), min(1, len(kolom) - 1))
+                kol_tahun = st.selectbox("Kolom Tahun:", kolom, index=idx_thn)
+                kol_bulan = st.selectbox("Kolom Bulan:", kolom, index=idx_bln)
                 kol_nilai = st.selectbox("Kolom Nilai:", kolom, index=len(kolom) - 1)
             else:
-                kol_tanggal = st.selectbox("Kolom Tanggal:", kolom, index=0)
+                idx_tgl = next((i for i, k in enumerate(kolom) if any(w in k.lower() for w in ("tgl", "tanggal", "date", "periode"))), 0)
+                kol_tanggal = st.selectbox("Kolom Tanggal:", kolom, index=idx_tgl)
                 kol_nilai = st.selectbox("Kolom Nilai:", kolom, index=len(kolom) - 1)
 
     # Halaman Dropzone Utama jika belum ada file yang diunggah
