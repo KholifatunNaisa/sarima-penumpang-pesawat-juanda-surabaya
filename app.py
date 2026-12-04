@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Aplikasi Peramalan SARIMA (Streamlit) — Tampilan Modern & Upload CSV/Excel Lengkap (Main & Sidebar)."""
+"""Aplikasi Peramalan SARIMA (Streamlit) — Tampilan Bersih Tanpa Toolbar GitHub/Streamlit."""
 import io
 import itertools
 import warnings
@@ -31,8 +31,24 @@ st.markdown("""
         font-family: 'Plus Jakarta Sans', sans-serif;
     }
 
+    /* Sembunyikan toolbar pojok kanan atas (Share, Star, Edit, GitHub icon, Menu) & Footer */
+    header[data-testid="stHeader"] {
+        background: transparent !important;
+    }
+    [data-testid="stToolbar"],
+    [data-testid="stDecoration"],
+    [data-testid="stStatusWidget"],
+    #MainMenu,
+    footer,
+    .stDeployButton,
+    button[title="View source"],
+    a[href*="github.com"] {
+        display: none !important;
+        visibility: hidden !important;
+    }
+
     .block-container {
-        padding-top: 1.5rem;
+        padding-top: 1.25rem;
         padding-bottom: 3rem;
         max-width: 1320px;
     }
@@ -711,9 +727,11 @@ with tab3:
             st.plotly_chart(plot_acf(pacf(z, nlags=nl, method="ywm"), batas, "Partial Autocorrelation (PACF)"), use_container_width=True)
 
         st.info(
-            f"**Panduan Membaca Plot:**\n"
+            f"**Panduan Membaca Plot:**
+"
             f"- **Orde Non-Musiman (p, q):** Perhatikan lag awal (1–3) yang keluar dari garis putus-putus merah. "
-            f"PACF menunjukkan orde **p (AR)**, sedangkan ACF menunjukkan orde **q (MA)**.\n"
+            f"PACF menunjukkan orde **p (AR)**, sedangkan ACF menunjukkan orde **q (MA)**.
+"
             f"- **Orde Musiman (P, Q):** Perhatikan kelipatan lag musiman (**{s_per}, {2 * s_per}**). "
             f"PACF menunjukkan orde **P (SAR)**, sedangkan ACF menunjukkan orde **Q (SMA)**."
         )
